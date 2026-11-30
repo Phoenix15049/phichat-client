@@ -66,11 +66,11 @@
         <button
           v-if="props.selectedUser"
           type="button"
-          class="flex-1 min-w-0 flex items-center gap-3 rounded-xl px-1.5 py-1 text-start hover:bg-surface-2 transition"
+          class="peer-card flex-1 min-w-0 flex items-center gap-3 px-1.5 py-1 text-start outline-none"
           :aria-label="$t('chat.viewProfile')"
           @click.stop="emit('open-profile')"
         >
-          <div class="relative shrink-0">
+          <div class="peer-avatar relative shrink-0">
             <div v-if="props.saved" class="w-10 h-10 rounded-[35%] grid place-items-center bg-accent text-white">
               <Bookmark class="w-5 h-5" />
             </div>
@@ -81,7 +81,7 @@
                 class="w-full h-full grid place-items-center text-sm font-semibold text-white"
                 :style="{ backgroundColor: colorFromString(props.selectedLabel || props.selectedUser.username) }"
               >
-                {{ initialsOf(props.selectedLabel) }}
+                <span v-ink-center>{{ initialsOf(props.selectedLabel) }}</span>
               </div>
             </div>
             <span
@@ -91,7 +91,7 @@
           </div>
 
           <div class="min-w-0">
-            <div class="truncate text-[15px] leading-5 font-semibold text-ink">
+            <div class="peer-name truncate text-[15px] leading-5 font-semibold text-ink">
               <bdi>{{ props.selectedLabel }}</bdi>
             </div>
 
@@ -173,6 +173,32 @@ const emit = defineEmits<{
 
 <style scoped>
 @reference "../../../assets/tailwind.css";
+
+/*
+ * The name and photo open the profile. Pointing at them does not draw a box around the whole
+ * (its shape would fight the round icon buttons beside it): the photo lifts with a soft accent ring,
+ * and the name takes the accent. Search and mute keep their
+ * round hover, like every icon button.
+ */
+.peer-avatar {
+  @apply rounded-[35%];
+  transition: transform .22s cubic-bezier(.2, 1.3, .4, 1), box-shadow .2s ease;
+}
+.peer-card:hover .peer-avatar,
+.peer-card:focus-visible .peer-avatar {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px var(--color-surface), 0 0 0 4px color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+.peer-card:active .peer-avatar {
+  transform: scale(.97);
+}
+.peer-name {
+  transition: color .16s ease;
+}
+.peer-card:hover .peer-name,
+.peer-card:focus-visible .peer-name {
+  color: var(--color-accent-strong);
+}
 
 .typing-dot {
   @apply inline-block w-1.5 h-1.5 rounded-full bg-current;

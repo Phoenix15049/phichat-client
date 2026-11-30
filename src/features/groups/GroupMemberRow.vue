@@ -8,7 +8,7 @@
             :style="!member.avatarUrl ? { backgroundColor: colorFromString(label) } : {}"
           >
             <img v-if="member.avatarUrl" :src="member.avatarUrl" class="w-full h-full object-cover" alt="" />
-            <template v-else>{{ initialsOf(label) }}</template>
+            <template v-else><span v-ink-center>{{ initialsOf(label) }}</span></template>
           </span>
           <span v-if="online" class="absolute -bottom-0.5 -end-0.5 w-3 h-3 rounded-full bg-accent ring-2 ring-surface"></span>
         </span>

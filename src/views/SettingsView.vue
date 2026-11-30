@@ -23,7 +23,7 @@
       <div class="mx-3 mb-2 flex items-center gap-3 rounded-2xl bg-surface-2 p-3">
         <div class="w-11 h-11 rounded-full overflow-hidden grid place-items-center shrink-0" :style="!avatarPreview ? { backgroundColor: avatarColor } : {}">
           <img v-if="avatarPreview" :src="avatarPreview" class="w-full h-full object-cover" alt="" />
-          <span v-else class="text-white font-semibold">{{ initials }}</span>
+          <span v-else class="text-white font-semibold"><span v-ink-center>{{ initials }}</span></span>
         </div>
         <div class="min-w-0">
           <div class="font-semibold truncate"><bdi>{{ displayName || '@' + username }}</bdi></div>
@@ -81,7 +81,7 @@
                 :style="!avatarPreview ? { backgroundColor: avatarColor } : {}"
               >
                 <img v-if="avatarPreview" :src="avatarPreview" class="w-full h-full object-cover" alt="" />
-                <span v-else class="text-white text-3xl font-semibold">{{ initials }}</span>
+                <span v-else class="text-white text-3xl font-semibold"><span v-ink-center>{{ initials }}</span></span>
               </div>
               <div class="flex items-center gap-2">
                 <label class="btn-outline cursor-pointer gap-1.5 text-sm">

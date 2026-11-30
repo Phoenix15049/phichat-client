@@ -205,6 +205,187 @@
     var(--color-canvas);
 }
 
+/* ---------- Message bubbles (the chat and the appearance preview) ---------- */
+
+/*
+ * Bubble spacing follows Telegram and, like the text, scales with the chosen text size: the padding
+ * is in units of --chat-font-size, and media that fills the bubble cancels exactly that padding.
+ */
+.bubble-pad{
+  --bp-x:calc(var(--chat-font-size) * .62);
+  --bp-t:calc(var(--chat-font-size) * .36);
+  --bp-b:calc(var(--chat-font-size) * .42);
+  padding:var(--bp-t) var(--bp-x) var(--bp-b);
+}
+.flush-x{
+  margin-inline:calc(var(--bp-x) * -1);
+}
+.flush-top{
+  margin-top:calc(var(--bp-t) * -1);
+}
+.bubble-shadow{
+  filter:drop-shadow(0 1px .5px rgb(0 0 0 / .13));
+}
+
+/*
+ * Telegram's tail: the last bubble of a run grows a curved point at its bottom corner on the sender's
+ * side. It takes the bubble's own color (also when selected), so it always matches.
+ */
+.bubble-tail-out{
+  border-end-end-radius:0;
+}
+.bubble-tail-in{
+  border-end-start-radius:0;
+}
+.bubble-tail-out::after,
+.bubble-tail-in::after{
+  content:'';
+  position:absolute;
+  bottom:0;
+  width:9px;
+  height:17px;
+  background-color:inherit;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 17'%3E%3Cpath d='M0 0c.4 6.3 3 11.4 8.1 15.1.7.5.4 1.9-.5 1.9H0z'/%3E%3C/svg%3E") no-repeat 0 100% / 100% 100%;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 17'%3E%3Cpath d='M0 0c.4 6.3 3 11.4 8.1 15.1.7.5.4 1.9-.5 1.9H0z'/%3E%3C/svg%3E") no-repeat 0 100% / 100% 100%;
+  pointer-events:none;
+}
+/* The shape points right; mirrored for the left side (incoming in LTR, outgoing in RTL). */
+.bubble-tail-out::after{
+  inset-inline-end:-8.5px;
+}
+.bubble-tail-in::after{
+  inset-inline-start:-8.5px;
+  transform:scaleX(-1);
+}
+[dir="rtl"] .bubble-tail-out::after{transform:scaleX(-1)}
+[dir="rtl"] .bubble-tail-in::after{transform:none}
+/* An outlined bubble would show the tail without its outline: it keeps the small corner instead. */
+.bubble-bordered .bubble-tail-out{border-end-end-radius:var(--bubble-tail-radius)}
+.bubble-bordered .bubble-tail-in{border-end-start-radius:var(--bubble-tail-radius)}
+.bubble-bordered .bubble-tail-out::after,
+.bubble-bordered .bubble-tail-in::after{display:none}
+
+/* ---------- Sign-in and sign-up pages ---------- */
+
+/* 1 in left-to-right layouts, -1 in right-to-left: slides follow the reading direction. */
+:root { --dir: 1; }
+[dir="rtl"] { --dir: -1; }
+
+.auth-seg {
+  @apply relative grid grid-cols-2 p-1 rounded-2xl;
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+.auth-seg-thumb {
+  @apply absolute top-1 bottom-1 rounded-xl bg-surface;
+  inset-inline-start: 4px;
+  width: calc(50% - 4px);
+  box-shadow: 0 2px 8px rgb(0 0 0 / .1), 0 0 0 1px color-mix(in srgb, var(--color-ink) 6%, transparent);
+  transform: translateX(calc(var(--k, 0) * 100% * var(--dir)));
+  transition: transform .32s cubic-bezier(.3, 1.25, .45, 1);
+}
+.auth-seg-btn {
+  @apply relative z-10 h-10 flex items-center justify-center gap-2 text-[14px] font-medium text-muted rounded-xl transition-colors;
+}
+.auth-seg-btn:hover { @apply text-ink; }
+.auth-seg-on { @apply text-ink; }
+
+.auth-submit {
+  @apply relative w-full h-[52px] rounded-2xl text-white text-[15px] font-semibold overflow-hidden
+         transition-[transform,box-shadow,filter,opacity] duration-200 disabled:opacity-55 disabled:cursor-not-allowed;
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-strong));
+  box-shadow: 0 10px 24px -10px color-mix(in srgb, var(--color-accent) 80%, transparent);
+}
+.auth-submit:not(:disabled):hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+  box-shadow: 0 14px 28px -10px color-mix(in srgb, var(--color-accent) 90%, transparent);
+}
+.auth-submit:not(:disabled):active {
+  transform: translateY(0) scale(.985);
+}
+.auth-submit-inner {
+  @apply inline-flex items-center justify-center gap-2;
+}
+
+.auth-secondary {
+  @apply relative w-full h-12 rounded-2xl flex items-center justify-center gap-2 text-[14.5px] font-semibold text-ink overflow-hidden transition;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.auth-secondary:hover {
+  @apply text-accent-strong;
+  background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+.auth-eye {
+  @apply w-9 h-9 grid place-items-center rounded-xl text-muted hover:text-ink hover:bg-ink/5 transition;
+}
+.auth-link {
+  @apply font-semibold text-accent-strong hover:underline underline-offset-4 disabled:opacity-60;
+}
+
+.auth-divider {
+  @apply flex items-center gap-3 text-[12.5px] text-muted;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  @apply flex-1 h-px bg-line;
+}
+
+.auth-alert {
+  @apply flex items-start gap-2.5 rounded-2xl px-3.5 py-3 text-[13.5px] leading-snug;
+}
+.auth-alert-error {
+  @apply text-danger;
+  background: color-mix(in srgb, var(--color-danger) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-danger) 22%, transparent);
+  animation: auth-shake .42s cubic-bezier(.36, .07, .19, .97);
+}
+.auth-alert-info {
+  @apply text-ink;
+  background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-accent) 25%, transparent);
+}
+.auth-alert-info svg { @apply text-accent-strong; }
+@keyframes auth-shake {
+  15%, 85% { transform: translateX(-2px); }
+  30%, 70% { transform: translateX(4px); }
+  45%, 55% { transform: translateX(-5px); }
+}
+
+/* Forward (next step, SMS tab) slides in from the reading end; back from the start. */
+.auth-next-enter-active, .auth-next-leave-active,
+.auth-prev-enter-active, .auth-prev-leave-active {
+  transition: opacity .2s ease, transform .26s cubic-bezier(.2, .9, .3, 1);
+}
+.auth-next-enter-from { opacity: 0; transform: translateX(calc(24px * var(--dir))); }
+.auth-next-leave-to { opacity: 0; transform: translateX(calc(-24px * var(--dir))); }
+.auth-prev-enter-from { opacity: 0; transform: translateX(calc(-24px * var(--dir))); }
+.auth-prev-leave-to { opacity: 0; transform: translateX(calc(24px * var(--dir))); }
+
+.auth-swap-enter-active, .auth-swap-leave-active { transition: opacity .14s ease, transform .18s cubic-bezier(.2, 1.3, .4, 1); }
+.auth-swap-enter-from { opacity: 0; transform: translateY(6px) scale(.9); }
+.auth-swap-leave-to { opacity: 0; transform: translateY(-6px) scale(.9); }
+
+.auth-alert-enter-active { transition: opacity .2s ease, transform .25s cubic-bezier(.2, 1.2, .4, 1); }
+.auth-alert-leave-active { transition: opacity .15s ease, transform .15s ease; }
+.auth-alert-enter-from, .auth-alert-leave-to { opacity: 0; transform: translateY(-6px) scale(.98); }
+
+.auth-step-in {
+  animation: auth-step-in .5s cubic-bezier(.2, .9, .3, 1) both;
+}
+@keyframes auth-step-in {
+  from { opacity: 0; transform: translateY(10px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-seg-thumb, .auth-submit { transition: none; }
+  .auth-alert-error, .auth-step-in { animation: none; }
+  .auth-next-enter-active, .auth-next-leave-active, .auth-prev-enter-active, .auth-prev-leave-active,
+  .auth-swap-enter-active, .auth-swap-leave-active, .auth-alert-enter-active, .auth-alert-leave-active { transition: none; }
+}
+
 /* Emoji glyphs only (picker cells, reactions). */
 .emoji-font { font-family: var(--font-emoji); }
 

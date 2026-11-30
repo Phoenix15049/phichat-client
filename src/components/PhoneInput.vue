@@ -5,6 +5,7 @@ import { COUNTRIES, type Country } from '../data/countries'
 import { ChevronDown, Search } from 'lucide-vue-next'
 import { intlLocale } from '../i18n'
 import { supportsFlagEmoji } from '../utils/emojiSupport'
+import { toLatinDigits } from '../features/auth/digits'
 
 const props = defineProps<{
   modelValue: string | null | undefined,   // E.164 like +98912...
@@ -39,7 +40,7 @@ const digits = computed(() => display.value.replace(/\D/g, ''))
 
 /** Formats as you type, e.g. 09112523174 -> "0911 252 3174" for Iran. */
 function format(value: string): string {
-  const raw = value.replace(/\D/g, '')
+  const raw = toLatinDigits(value).replace(/\D/g, '')
   if (!raw) return ''
   try {
     const iso = selected.value.iso2 as CountryCode
@@ -57,7 +58,8 @@ function format(value: string): string {
 
 function onInput(event: Event) {
   const element = event.target as HTMLInputElement
-  const digitsBeforeCaret = element.value.slice(0, element.selectionStart ?? element.value.length).replace(/\D/g, '').length
+  // Persian and Arabic digits count as digits too (they become 0-9 in the field).
+  const digitsBeforeCaret = toLatinDigits(element.value.slice(0, element.selectionStart ?? element.value.length)).replace(/\D/g, '').length
   display.value = format(element.value)
 
   // Keep the caret after the same digit once spaces are inserted or removed.
@@ -133,15 +135,11 @@ function close() { open.value = false }
 
     <div class="relative">
       <!-- shell: phone numbers always read left-to-right, even in an RTL layout -->
-      <div
-        dir="ltr"
-        class="flex items-stretch bg-surface rounded-xl ring-1 ring-line overflow-hidden
-               focus-within:ring-2 focus-within:ring-accent/60 transition"
-      >
+      <div dir="ltr" class="phone-shell flex items-stretch h-[54px] rounded-2xl overflow-hidden transition">
         <!-- country button (left) -->
         <button
           type="button"
-          class="px-3 flex items-center gap-1.5 border-e border-line bg-surface-2 hover:brightness-95 text-ink disabled:opacity-50"
+          class="ps-4 pe-3 flex items-center gap-1.5 border-e border-line hover:bg-ink/5 text-ink transition-colors disabled:opacity-50"
           :disabled="disabled"
           :aria-label="countryName(selected)"
           @click="toggle"
@@ -159,7 +157,7 @@ function close() { open.value = false }
           inputmode="tel"
           autocomplete="tel-national"
           :placeholder="$t('phone.placeholder')"
-          class="flex-1 min-w-0 px-3 py-2 bg-transparent outline-none text-ink tracking-wide placeholder:text-muted placeholder:tracking-normal"
+          class="flex-1 min-w-0 px-3.5 bg-transparent outline-none text-[16px] text-ink tracking-wide placeholder:text-muted placeholder:tracking-normal"
           @input="onInput"
         />
       </div>
@@ -168,7 +166,7 @@ function close() { open.value = false }
       <transition name="dropdown">
         <div
           v-if="open"
-          class="absolute z-20 mt-2 w-full flex flex-col max-h-80 rounded-xl bg-surface shadow-xl ring-1 ring-line overflow-hidden"
+          class="absolute z-20 mt-2 w-full flex flex-col max-h-80 rounded-2xl bg-surface shadow-2xl ring-1 ring-line overflow-hidden"
         >
           <div class="shrink-0 p-2 border-b border-line">
             <div class="relative">
@@ -205,7 +203,9 @@ function close() { open.value = false }
     </div>
 
     <!-- show chosen E.164 -->
-    <p v-if="e164" class="mt-1 text-xs text-muted"><span dir="ltr">{{ e164 }}</span></p>
+    <Transition name="dropdown">
+      <p v-if="e164" class="mt-1.5 px-1 text-[12.5px] text-muted"><span dir="ltr">{{ e164 }}</span></p>
+    </Transition>
   </div>
 
   <!-- click outside to close -->
@@ -213,6 +213,16 @@ function close() { open.value = false }
 </template>
 
 <style scoped>
+/* Same field look as the sign-in inputs (AuthField). */
+.phone-shell {
+  background: color-mix(in srgb, var(--color-surface-2) 80%, transparent);
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.phone-shell:focus-within {
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 2px var(--color-accent), 0 0 0 4px color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+
 /* dropdown animation */
 .dropdown-enter-from { opacity: 0; transform: translateY(6px) scale(.98); }
 .dropdown-leave-to   { opacity: 0; transform: translateY(4px) scale(.98); }

@@ -1,17 +1,18 @@
 <template>
   <div class="space-y-6">
     <!-- Live preview of the chat with the current choices -->
-    <div class="rounded-2xl bg-canvas p-4 space-y-1.5 ring-1 ring-line">
+    <!-- Drawn with the chat's own bubble classes, so it is exactly what the chat will look like. -->
+    <div class="rounded-2xl chat-canvas px-5 py-4 space-y-1 ring-1 ring-line">
       <div class="flex justify-start">
-        <div class="preview-bubble bg-bubble-in text-bubble-in-ink border-line" style="border-end-start-radius: var(--bubble-tail-radius)">
-          {{ $t('settings.previewIncoming') }}
-          <span class="preview-time">10:41</span>
+        <div class="preview-bubble bubble-pad bubble-shadow bubble-tail-in bg-bubble-in text-bubble-in-ink border-line">
+          <span class="preview-text">{{ $t('settings.previewIncoming') }}<span class="preview-spacer" aria-hidden="true"><ChatMessageMeta time="10:41" /></span></span>
+          <span class="preview-meta"><ChatMessageMeta time="10:41" /></span>
         </div>
       </div>
       <div class="flex justify-end">
-        <div class="preview-bubble bg-bubble-out text-bubble-out-ink border-accent/35 rounded-ee-none">
-          {{ $t('settings.previewOutgoing') }}
-          <span class="preview-time">10:42 <CheckCheck class="inline w-3.5 h-3.5 text-accent" /></span>
+        <div class="preview-bubble bubble-pad bubble-shadow bubble-tail-out bg-bubble-out text-bubble-out-ink border-accent/35">
+          <span class="preview-text">{{ $t('settings.previewOutgoing') }}<span class="preview-spacer" aria-hidden="true"><ChatMessageMeta time="10:42" status="read" tint-read /></span></span>
+          <span class="preview-meta"><ChatMessageMeta time="10:42" status="read" tint-read /></span>
         </div>
       </div>
     </div>
@@ -87,7 +88,8 @@
 </template>
 
 <script setup lang="ts">
-import { CheckCheck, Monitor, Moon, Sun } from 'lucide-vue-next'
+import { Monitor, Moon, Sun } from 'lucide-vue-next'
+import ChatMessageMeta from '../chat/components/ChatMessageMeta.vue'
 import {
   BUBBLE_RADIUS_MAX, BUBBLE_RADIUS_MIN, TEXT_SIZE_MAX, TEXT_SIZE_MIN, usePreferencesStore, type ThemePreference
 } from '../../stores/preferences'
@@ -115,15 +117,23 @@ const themes: Array<{ value: ThemePreference; icon: typeof Sun }> = [
   @apply ring-2 ring-accent bg-accent-soft text-ink;
 }
 .preview-bubble {
-  @apply max-w-[80%] px-3 pt-1.5 pb-1 shadow-sm border-solid;
-  font-size: var(--chat-font-size);
+  @apply relative max-w-[80%] border-solid;
   border-radius: var(--bubble-radius);
   border-width: var(--bubble-border);
 }
-.preview-bubble.rounded-ee-none {
-  border-end-end-radius: var(--bubble-tail-radius);
+.preview-text {
+  font-size: var(--chat-font-size);
+  line-height: 1.34;
 }
-.preview-time {
-  @apply ms-2 text-[11px] text-meta inline-flex items-center gap-0.5 align-bottom;
+.preview-spacer {
+  display: inline-block;
+  visibility: hidden;
+  line-height: 0;
+  margin-inline-start: calc(var(--chat-font-size) * .55);
+}
+.preview-meta {
+  @apply absolute text-meta;
+  inset-inline-end: var(--bp-x);
+  bottom: calc(var(--bp-b) + var(--chat-font-size) * .26);
 }
 </style>

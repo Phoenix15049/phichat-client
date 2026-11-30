@@ -4,7 +4,7 @@ import {
 } from '@microsoft/signalr'
 import type { HubConnection } from '@microsoft/signalr'
 import { CHAT_HUB_URL } from '../config/server'
-import { getValidAccessToken } from './api'
+import { getValidAccessToken, verifySessionAfterRejection } from './api'
 import { isGroupChat } from './chatKinds'
 
 type Handler<TArgs extends unknown[]> = (
@@ -616,6 +616,12 @@ export async function connectToChatHub(
     .catch(error => {
       if (connection === next) {
         connection = null
+      }
+
+      // The negotiation reports the status only in its message. A refused token while the
+      // session is ended (another device signed it out) must sign out here, not retry forever.
+      if (/Status code '401'/.test(String((error as Error)?.message ?? ''))) {
+        void verifySessionAfterRejection()
       }
 
       scheduleReconnect()

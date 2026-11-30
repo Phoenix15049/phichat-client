@@ -162,6 +162,28 @@ export function useSecureFiles() {
     setTimeout(() => URL.revokeObjectURL(url), 30_000)
   }
 
+  /**
+   * Frees the decrypted copies of everything except `keep` (server URLs or `local:{clientId}` keys).
+   * Called when another chat is opened, so a long session does not hold every photo, video and song
+   * it ever showed in memory; going back to a chat decrypts what it shows again.
+   */
+  function releaseExcept(keep: Iterable<string>) {
+    const kept = new Set(keep)
+    const keptUrls = new Set([...kept].map(key => entries.get(key)?.url).filter(Boolean))
+
+    for (const [key, entry] of [...entries]) {
+      // Still downloading: it fills itself in when done (and goes with the next release).
+      if (kept.has(key) || entry.status === 'loading') continue
+      entries.delete(key)
+      // The same copy may also be kept under another key (a sent file and its server URL).
+      if (entry.url && !keptUrls.has(entry.url)) URL.revokeObjectURL(entry.url)
+    }
+
+    for (const key of [...blobs.keys()]) {
+      if (!kept.has(key)) blobs.delete(key)
+    }
+  }
+
   /** Frees every decrypted copy (leaving the chat page or signing out). */
   function releaseAll() {
     const urls = new Set([...entries.values()].map(entry => entry.url).filter(Boolean))
@@ -182,6 +204,7 @@ export function useSecureFiles() {
     forgetLocal,
     adoptReplaced,
     downloadDecrypted,
+    releaseExcept,
     releaseAll
   }
 }

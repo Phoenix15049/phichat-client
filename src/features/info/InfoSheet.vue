@@ -13,7 +13,7 @@
               <div class="hero-avatar" :style="!avatarUrl ? { backgroundColor: icon ? 'var(--color-accent)' : tint } : {}">
                 <img v-if="avatarUrl" :src="avatarUrl" class="w-full h-full object-cover" alt="" />
                 <component :is="icon" v-else-if="icon" class="w-11 h-11" />
-                <template v-else>{{ initialsOf(name) }}</template>
+                <template v-else><span v-ink-center>{{ initialsOf(name) }}</span></template>
               </div>
               <slot name="avatar" />
             </div>
@@ -33,7 +33,7 @@
           <div class="w-9 h-9 rounded-[35%] overflow-hidden grid place-items-center text-white text-xs font-semibold shrink-0" :style="!avatarUrl ? { backgroundColor: icon ? 'var(--color-accent)' : tint } : {}">
             <img v-if="avatarUrl" :src="avatarUrl" class="w-full h-full object-cover" alt="" />
             <component :is="icon" v-else-if="icon" class="w-4.5 h-4.5" />
-            <template v-else>{{ initialsOf(name) }}</template>
+            <template v-else><span v-ink-center>{{ initialsOf(name) }}</span></template>
           </div>
           <div class="min-w-0 flex-1 leading-tight">
             <div class="text-[14.5px] font-semibold text-ink truncate"><bdi>{{ name }}</bdi></div>

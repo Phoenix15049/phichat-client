@@ -17,7 +17,7 @@
           :style="!user.avatarUrl ? { backgroundColor: colorFromString(user.displayName || user.username) } : {}"
         >
           <img v-if="user.avatarUrl" :src="user.avatarUrl" class="w-full h-full object-cover" alt="" />
-          <span v-else class="text-white text-sm font-semibold">{{ initialsOf(user.displayName || user.username) }}</span>
+          <span v-else class="text-white text-sm font-semibold"><span v-ink-center>{{ initialsOf(user.displayName || user.username) }}</span></span>
         </div>
         <div class="flex-1 min-w-0">
           <div class="text-sm font-medium text-ink truncate"><bdi>{{ user.displayName || '@' + user.username }}</bdi></div>

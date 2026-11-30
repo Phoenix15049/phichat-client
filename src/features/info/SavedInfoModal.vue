@@ -30,7 +30,7 @@
           :style="!avatarOf(source.senderId) ? { backgroundColor: colorFromString(labelOf(source)) } : {}"
         >
           <img v-if="avatarOf(source.senderId)" :src="avatarOf(source.senderId)!" class="w-full h-full object-cover" alt="" />
-          <template v-else>{{ initialsOf(labelOf(source)) }}</template>
+          <template v-else><span v-ink-center>{{ initialsOf(labelOf(source)) }}</span></template>
         </span>
         <span class="flex-1 min-w-0">
           <span class="block text-[14.5px] font-medium text-ink truncate"><bdi>{{ labelOf(source) }}</bdi></span>

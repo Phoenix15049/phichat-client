@@ -40,6 +40,18 @@ export function onSessionExpired(handler: () => void) {
   sessionExpiredHandler = handler
 }
 
+/**
+ * Something other than the API (the hub) was refused with 401. A refused refresh means the session
+ * was ended, e.g. from another device: the same sign-out as a 401 from the API.
+ */
+export async function verifySessionAfterRejection(): Promise<void> {
+  try {
+    if (!(await refreshAccessToken())) sessionExpiredHandler?.()
+  } catch {
+    // Offline or the server is down: the session may be fine.
+  }
+}
+
 function isAuthEndpoint(url?: string) {
   return !!url && /(^|\/)auth\//.test(url)
 }

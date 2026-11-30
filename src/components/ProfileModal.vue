@@ -18,7 +18,7 @@
           <img v-if="me?.avatarUrl" :src="me.avatarUrl" class="w-full h-full object-cover" />
           <div v-else class="w-full h-full grid place-items-center text-white font-semibold
                              bg-gradient-to-br from-[#456173] to-[#1B3C59]">
-            {{ initialsOf(me?.displayName || me?.username || 'U') }}
+            <span v-ink-center>{{ initialsOf(me?.displayName || me?.username || 'U') }}</span>
           </div>
         </div>
 

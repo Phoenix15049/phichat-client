@@ -34,7 +34,7 @@
         <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-start" @click="openChat(c)">
           <img v-if="c.avatarUrl" :src="c.avatarUrl" class="avatar object-cover" alt="" />
           <span v-else class="avatar text-white text-sm font-semibold" :style="{ backgroundColor: colorFromString(c.displayName || c.username) }">
-            {{ initialsOf(c.displayName || c.username) }}
+            <span v-ink-center>{{ initialsOf(c.displayName || c.username) }}</span>
           </span>
           <span class="min-w-0">
             <span class="block font-medium text-ink truncate"><bdi>{{ c.displayName || '@' + handle(c) }}</bdi></span>
@@ -95,7 +95,7 @@
         <div v-else-if="lookup.state === 'found' && lookup.user" class="w-full flex items-center gap-3 rounded-xl bg-surface-2 p-2.5">
           <img v-if="lookup.user.avatarUrl" :src="lookup.user.avatarUrl" class="avatar object-cover" alt="" />
           <span v-else class="avatar text-white text-sm font-semibold" :style="{ backgroundColor: colorFromString(lookup.user.displayName || lookup.user.username) }">
-            {{ initialsOf(lookup.user.displayName || lookup.user.username) }}
+            <span v-ink-center>{{ initialsOf(lookup.user.displayName || lookup.user.username) }}</span>
           </span>
           <span class="flex-1 min-w-0">
             <span class="block font-medium text-ink truncate"><bdi>{{ lookup.user.displayName || '@' + lookup.user.username }}</bdi></span>

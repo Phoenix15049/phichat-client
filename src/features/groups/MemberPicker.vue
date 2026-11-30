@@ -51,9 +51,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, ref, type PropType } from 'vue'
+import { computed, defineComponent, h, ref, type PropType, withDirectives } from 'vue'
 import { Check, Search, X } from 'lucide-vue-next'
 import { colorFromString, initialsOf } from '../../utils/avatar'
+import { inkCenter } from '../../directives/inkCenter'
 import { normalizeForSearch } from '../chat/composables/useMessageSearch'
 
 export type PickablePerson = {
@@ -95,7 +96,7 @@ const Avatar = defineComponent({
         style: p.person.avatarUrl ? undefined : { backgroundColor: colorFromString(name) }
       }, p.person.avatarUrl
         ? [h('img', { src: p.person.avatarUrl, alt: '', class: 'w-full h-full object-cover' })]
-        : initialsOf(name))
+        : [withDirectives(h('span', initialsOf(name)), [[inkCenter]])])
     }
   }
 })

@@ -29,7 +29,7 @@
               v-else
               class="w-9 h-9 shrink-0 rounded-[35%] grid place-items-center text-white text-xs font-semibold"
               :style="{ backgroundColor: colorFromString(current.senderName) }"
-            >{{ initialsOf(current.senderName) }}</span>
+            ><span v-ink-center>{{ initialsOf(current.senderName) }}</span></span>
             <span class="min-w-0 text-start leading-tight">
               <span class="block text-[13.5px] font-semibold text-white truncate"><bdi>{{ current.senderName }}</bdi></span>
               <span class="block text-[12px] text-white/60 truncate"><bdi>{{ current.date }}</bdi></span>

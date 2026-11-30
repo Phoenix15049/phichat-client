@@ -107,6 +107,8 @@ export const usePreferencesStore = defineStore('preferences', () => {
     // The "tail" corner stays small, proportional to the chosen radius.
     root.style.setProperty('--bubble-tail-radius', `${Math.max(3, Math.round(prefs.bubbleRadius / 3))}px`)
     root.style.setProperty('--bubble-border', prefs.bubbleBorder ? '1px' : '0px')
+    // Outlined bubbles keep a small corner instead of the tail (the tail cannot carry the outline).
+    root.classList.toggle('bubble-bordered', prefs.bubbleBorder)
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark.value ? '#17212b' : '#ffffff')
   }
 

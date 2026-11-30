@@ -117,6 +117,7 @@
                   @click.stop="actions.openMention(part.u)"
                 >@{{ part.u }}</span>
               </template>
+              <span v-if="trailingMeta(msg,album)==='text'" class="meta-spacer" aria-hidden="true"><ChatMessageMeta v-bind="metaProps(msg,album)"/></span>
             </div>
 
             <a
@@ -247,23 +248,15 @@
                 <span class="emoji-font leading-none text-[1.15em]">{{ reaction.emoji }}</span>
                 <span>{{ reaction.count }}</span>
               </button>
+              <span v-if="trailingMeta(msg,album)==='reactions'" class="meta-spacer meta-spacer-row" aria-hidden="true"><ChatMessageMeta v-bind="metaProps(msg,album)"/></span>
             </div>
 
             <div
               class="meta"
-              :class="isMediaOnly(msg,album)?'meta-overlay':'meta-inline'"
+              :class="isMediaOnly(msg,album)?'meta-overlay':trailingMeta(msg,album)==='reactions'?'meta-trailing meta-trailing-row':trailingMeta(msg,album)?'meta-trailing':'meta-inline'"
               :title="tooltipForMessage(msg)"
             >
-              <ShieldAlert v-if="msg.unknownKey" class="w-3.5 h-3.5 text-danger" :aria-label="$t('chat.unknownKeyWarning')"><title>{{ $t('chat.unknownKeyWarning') }}</title></ShieldAlert>
-              <span v-if="(album??[msg]).some(item=>item.updatedAtUtc)">{{ $t('chat.edited') }}</span>
-              <span>{{ formatTime(msg.sentAt) }}</span>
-
-              <span v-if="mine(msg)" class="inline-flex">
-                <CheckCheck v-if="!hideReadState&&statusOf(msg,album)==='read'" class="w-4 h-4" :class="isMediaOnly(msg,album)?'':'text-accent'"/>
-                <Check v-else-if="!hideReadState&&statusOf(msg,album)==='delivered'" class="w-4 h-4"/>
-                <AlertCircle v-else-if="statusOf(msg,album)==='failed'" class="w-4 h-4 text-danger" :aria-label="$t('chat.notSent')"/>
-                <Clock3 v-else-if="statusOf(msg,album)!=='read'&&statusOf(msg,album)!=='delivered'" class="w-3.5 h-3.5"/>
-              </span>
+              <ChatMessageMeta v-bind="metaProps(msg,album)"/>
             </div>
             </div>
 
@@ -448,8 +441,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import type { ComponentPublicInstance } from 'vue'
 import {
-  AlertCircle, Check, CheckCheck, ChevronDown, CircleCheck, Clock3, Copy, FileDown, Forward, Images,
-  ImageOff, Loader2, Lock, Pencil, Pin, PinOff, Plus, Reply, RotateCw, ShieldAlert, Trash2, VideoOff
+  Check, ChevronDown, CircleCheck, Copy, FileDown, Forward, Images,
+  ImageOff, Loader2, Lock, Pencil, Pin, PinOff, Plus, Reply, RotateCw, Trash2, VideoOff
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { formatAbsolute, formatDayLabel, formatTime, toDateSafe } from '../../../utils/time'
@@ -459,6 +452,8 @@ import ChatAlbum from './ChatAlbum.vue'
 import ChatVideoThumb from './ChatVideoThumb.vue'
 import MusicMessage from './MusicMessage.vue'
 import VoiceMessage from './VoiceMessage.vue'
+import ChatMessageMeta from './ChatMessageMeta.vue'
+import { isRtl, type AppLocale } from '../../../i18n'
 
 type MaybePromise=void|Promise<void>
 type ContextMenuState={
@@ -519,7 +514,7 @@ type MessageActions={
   isPinned:(message:UiMessage|null)=>boolean
 }
 
-const { t }=useI18n()
+const { t, locale }=useI18n()
 
 const props=defineProps<{
   messages:UiMessage[]
@@ -808,7 +803,7 @@ function isFlush(message:UiMessage,album:UiMessage[]|null){
 function flushClass(message:UiMessage,album:UiMessage[]|null,index:number){
   if(!isFlush(message,album)) return ''
   const headed=(props.group&&!mine(message)&&isGroupStart(index))||message.forwardedFromSenderId||message.replyToMessageId
-  return headed?'mt-1.5 -mx-3.5':'-mt-2 -mx-3.5'
+  return headed?'mt-1.5 flush-x':'flush-top flush-x'
 }
 
 function isMediaOnly(message:UiMessage,album?:UiMessage[]|null){
@@ -840,6 +835,48 @@ function unreadableNotice(message:UiMessage){
   }
 }
 
+/** What the time and ticks show for a message (see ChatMessageMeta). */
+function metaProps(message:UiMessage,album:UiMessage[]|null){
+  return {
+    time:formatTime(message.sentAt),
+    edited:(album??[message]).some(item=>item.updatedAtUtc),
+    status:metaStatus(message,album),
+    unknownKey:!!message.unknownKey,
+    tintRead:!isMediaOnly(message,album)
+  }
+}
+
+function metaStatus(message:UiMessage,album:UiMessage[]|null):'read'|'delivered'|'failed'|'sending'|null{
+  if(!mine(message)) return null
+  const status=statusOf(message,album)
+  if(status==='failed') return 'failed'
+  if(status==='read'||status==='delivered') return props.hideReadState?null:status
+  return 'sending'
+}
+
+const RTL_LETTER=/[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u
+const ANY_LETTER=/\p{L}/u
+
+/** Direction of the text's last paragraph: each paragraph takes its own, from its first letter. */
+function lastLineIsRtl(text:string){
+  const last=text.slice(text.lastIndexOf('\n')+1)
+  const letter=last.match(ANY_LETTER)?.[0]
+  return letter?RTL_LETTER.test(letter):isRtl(locale.value as AppLocale)
+}
+
+/**
+ * Like Telegram, the time sits at the end of the last line when there is room for it, otherwise on
+ * a line of its own: a hidden copy of it ends the text (or the reactions) and makes that room, and
+ * the real one is placed over it. Text running the other way than the page ends on the far side,
+ * so there the time keeps a line of its own.
+ */
+function trailingMeta(message:UiMessage,album:UiMessage[]|null):'text'|'reactions'|null{
+  if(album||message.fileUrl||message.isDeleted||message.preview||message.systemEvent) return null
+  if(message.reactions?.length) return 'reactions'
+  if(!message.plainText||isEmojiOnly(message.plainText)) return null
+  return lastLineIsRtl(message.plainText)===isRtl(locale.value as AppLocale)?'text':null
+}
+
 function bubbleClasses(message:UiMessage,endIndex:number,album:UiMessage[]|null){
   const isMine=mine(message)
   const classes=['bubble','relative','inline-block','text-start','align-top','max-w-[min(85%,560px)]','transition-colors','duration-150']
@@ -853,12 +890,18 @@ function bubbleClasses(message:UiMessage,endIndex:number,album:UiMessage[]|null)
     classes.push('rounded-[var(--bubble-radius)]','overflow-hidden','bg-transparent')
   }else{
     classes.push(
-      'rounded-[var(--bubble-radius)]','px-3.5','pt-2','pb-1.5','min-w-[7.5rem]','shadow-[0_1px_1.5px_rgb(0_0_0/0.08)]',
+      'rounded-[var(--bubble-radius)]','bubble-pad','bubble-shadow',
       'border-solid','border-[length:var(--bubble-border)]',
       isMine?'bg-bubble-out text-bubble-out-ink border-accent/35':'bg-bubble-in text-bubble-in-ink border-line'
     )
-    // The last bubble of a group gets the "tail" corner on the sender's side.
-    if(isGroupEnd(endIndex)) classes.push(isMine?'rounded-ee-[var(--bubble-tail-radius)]':'rounded-es-[var(--bubble-tail-radius)]')
+    // Room for the time when it has a line of its own; a short text with the time beside it needs none.
+    if(!trailingMeta(message,album)) classes.push('min-w-[7.5rem]')
+    // The last bubble of a group points at its sender with a tail, as in Telegram. A bubble that clips
+    // its content (a photo with a caption) cannot show one and keeps a smaller corner instead.
+    if(isGroupEnd(endIndex)){
+      if(isFlush(message,album)) classes.push(isMine?'rounded-ee-[var(--bubble-tail-radius)]':'rounded-es-[var(--bubble-tail-radius)]')
+      else classes.push(isMine?'bubble-tail-out':'bubble-tail-in')
+    }
   }
 
   if(selected&&!isMediaOnly(message,album)) classes.push('bubble-picked')
@@ -925,7 +968,7 @@ function showDayHeader(index:number){
 
 .msg-text{
   font-size:var(--chat-font-size);
-  line-height:1.45;
+  line-height:1.34;
 }
 .msg-text.emoji-only{
   font-family:var(--font-emoji);
@@ -934,10 +977,36 @@ function showDayHeader(index:number){
 }
 
 .meta{
-  @apply flex items-center justify-end gap-1 text-[11.5px] leading-none whitespace-nowrap select-none;
+  @apply flex items-center justify-end select-none;
 }
 .meta-inline{
-  @apply mt-1 text-meta;
+  @apply text-meta;
+  margin-top:calc(var(--chat-font-size) * .2);
+}
+/*
+ * The time at the end of the last line: placed over the hidden copy (.meta-spacer) that reserves its
+ * room, so a short message keeps text and time on one line and a longer one wraps the time alone.
+ */
+.meta-trailing{
+  @apply absolute text-meta;
+  inset-inline-end:var(--bp-x);
+  bottom:calc(var(--bp-b) + var(--chat-font-size) * .26);
+}
+.meta-trailing-row{
+  bottom:calc(var(--bp-b) + var(--chat-font-size) * .38);
+}
+.meta-spacer{
+  display:inline-block;
+  visibility:hidden;
+  pointer-events:none;
+  user-select:none;
+  margin-inline-start:calc(var(--chat-font-size) * .55);
+  line-height:0;
+}
+.meta-spacer-row{
+  margin-inline-start:auto;
+  align-self:flex-end;
+  padding-inline-start:calc(var(--chat-font-size) * .4);
 }
 .caption-row{
   @apply flex flex-wrap items-end gap-x-3;
@@ -952,7 +1021,8 @@ function showDayHeader(index:number){
   @apply mt-1.5 min-w-0 max-w-full;
 }
 .meta-overlay{
-  @apply absolute bottom-1.5 end-1.5 rounded-full bg-black/45 px-2 py-1 text-white;
+  @apply absolute bottom-1.5 end-1.5 rounded-full bg-black/45 text-white;
+  padding:calc(var(--chat-font-size) * .24) calc(var(--chat-font-size) * .44);
 }
 
 .reply-quote{

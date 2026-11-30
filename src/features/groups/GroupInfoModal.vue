@@ -304,7 +304,7 @@
         <li v-for="ban in bans" v-else :key="ban.userId" class="flex items-center gap-3 rounded-xl px-2 py-1.5">
           <span class="w-10 h-10 shrink-0 rounded-[35%] overflow-hidden grid place-items-center text-white text-sm font-semibold" :style="!ban.avatarUrl ? { backgroundColor: colorFromString(ban.displayName || ban.username) } : {}">
             <img v-if="ban.avatarUrl" :src="ban.avatarUrl" class="w-full h-full object-cover" alt="" />
-            <template v-else>{{ initialsOf(ban.displayName || ban.username) }}</template>
+            <template v-else><span v-ink-center>{{ initialsOf(ban.displayName || ban.username) }}</span></template>
           </span>
           <span class="flex-1 min-w-0">
             <span class="block text-sm font-medium text-ink truncate"><bdi>{{ ban.displayName || '@' + ban.username }}</bdi></span>

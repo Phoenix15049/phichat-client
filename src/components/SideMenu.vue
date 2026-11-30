@@ -12,7 +12,7 @@
               v-else
               class="w-full h-full grid place-items-center text-white text-lg font-semibold"
               :style="{ backgroundColor: colorFromString(me?.displayName || me?.username || 'U') }"
-            >{{ initialsOf(me?.displayName || me?.username || 'U') }}</span>
+            ><span v-ink-center>{{ initialsOf(me?.displayName || me?.username || 'U') }}</span></span>
           </span>
           <span class="flex-1 min-w-0 text-start">
             <span class="block font-semibold text-ink truncate"><bdi>{{ me?.displayName || '@' + (me?.username || '') }}</bdi></span>

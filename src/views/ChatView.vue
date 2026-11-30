@@ -96,6 +96,7 @@
       @search="search.show()"
     />
 
+      <Transition name="search-reveal">
       <ChatSearchBar
         v-if="selectedUser && search.open.value"
         v-model:query="search.query.value"
@@ -107,6 +108,7 @@
         @search-older="search.searchOlder()"
         @close="search.close()"
       />
+      </Transition>
 
       <ChatPinnedBar
         v-if="selectedUser && pins.current.value"
@@ -2004,6 +2006,13 @@ watch(selectedUser, async (current, previous) => {
   }
 
   if (current?.id !== previous?.id) {
+    // The previous chat's decrypted media is let go, except the song playing and anything the
+    // media viewer (perhaps floating in picture-in-picture) still shows.
+    if (previous && !viewer.value) {
+      const playing = player.state.current?.message
+      secureFiles.releaseExcept([playing?.fileUrl, playing?.clientId && `local:${playing.clientId}`].filter((key): key is string => !!key))
+    }
+
     linkPreview.reset()
     search.close()
     pins.reset()
@@ -3290,4 +3299,16 @@ function toAbsoluteFileUrl(url: string | null): string | null {
 .jump-enter-from, .jump-leave-to { opacity: 0; transform: translateY(10px) scale(.8); }
 .jump-enter-active { transition: opacity .14s ease, transform .24s cubic-bezier(.2, 1.3, .4, 1); }
 .jump-leave-active { transition: opacity .12s ease, transform .12s ease; }
+
+/* The in-chat search bar unfolds from under the header and folds back into it. */
+.search-reveal-enter-active { transition: grid-template-rows .3s cubic-bezier(.2, .9, .3, 1), opacity .2s ease; }
+.search-reveal-leave-active { transition: grid-template-rows .22s cubic-bezier(.4, 0, .6, 1), opacity .16s ease; }
+.search-reveal-enter-from, .search-reveal-leave-to { grid-template-rows: 0fr; opacity: 0; }
+.search-reveal-enter-active :deep(.search-bar) { transition: transform .3s cubic-bezier(.2, .9, .3, 1); }
+.search-reveal-leave-active :deep(.search-bar) { transition: transform .22s ease; }
+.search-reveal-enter-from :deep(.search-bar), .search-reveal-leave-to :deep(.search-bar) { transform: translateY(-10px); }
+@media (prefers-reduced-motion: reduce) {
+  .search-reveal-enter-active, .search-reveal-leave-active,
+  .search-reveal-enter-active :deep(.search-bar), .search-reveal-leave-active :deep(.search-bar) { transition: none; }
+}
 </style>

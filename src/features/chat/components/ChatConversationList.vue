@@ -11,7 +11,7 @@
           v-else
           class="w-full h-full grid place-items-center text-white text-[13px] font-semibold"
           :style="{ backgroundColor: colorFromString(props.me?.displayName || props.me?.username || 'U') }"
-        >{{ initialsOf(props.me?.displayName || props.me?.username || 'U') }}</span>
+        ><span v-ink-center>{{ initialsOf(props.me?.displayName || props.me?.username || 'U') }}</span></span>
       </button>
 
       <div class="relative flex-1">
@@ -50,7 +50,7 @@
               class="w-full h-full object-cover"
               alt=""
             />
-            <span v-else class="text-white font-semibold">{{ initialsOf(nameOf(conversation)) }}</span>
+            <span v-else class="text-white font-semibold"><span v-ink-center>{{ initialsOf(nameOf(conversation)) }}</span></span>
           </div>
           <span
             v-if="props.onlineIds.has(conversation.peerId) && !isSaved(conversation)"
