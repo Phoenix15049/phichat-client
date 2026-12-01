@@ -123,17 +123,18 @@ const themes: Array<{ value: ThemePreference; icon: typeof Sun }> = [
 }
 .preview-text {
   font-size: var(--chat-font-size);
-  line-height: 1.34;
+  line-height: 1.38;
 }
 .preview-spacer {
   display: inline-block;
   visibility: hidden;
-  line-height: 0;
-  margin-inline-start: calc(var(--chat-font-size) * .55);
+  line-height: 1;
+  margin-inline-start: calc(var(--chat-font-size) * .6);
+  vertical-align: calc(var(--chat-font-size) * -.55);
 }
 .preview-meta {
   @apply absolute text-meta;
   inset-inline-end: var(--bp-x);
-  bottom: calc(var(--bp-b) + var(--chat-font-size) * .26);
+  bottom: var(--bp-b);
 }
 </style>

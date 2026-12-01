@@ -34,8 +34,9 @@ defineProps<{
 .msg-meta {
   display: inline-flex;
   align-items: center;
-  gap: .25em;
-  font-size: max(10px, calc(var(--chat-font-size) * .76));
+  gap: .28em;
+  font-size: max(10px, calc(var(--chat-font-size) * .69));
+  letter-spacing: .01em;
   line-height: 1;
   white-space: nowrap;
   user-select: none;
@@ -49,12 +50,12 @@ defineProps<{
 }
 /* Ticks a little larger than the digits, like Telegram's; icons the size of the digits. */
 .msg-meta-tick {
-  width: 1.4em;
-  height: 1.4em;
-  margin-block: -.2em;
+  width: 1.3em;
+  height: 1.3em;
+  margin-block: -.15em;
 }
 .msg-meta-icon {
-  width: 1.15em;
-  height: 1.15em;
+  width: 1.1em;
+  height: 1.1em;
 }
 </style>

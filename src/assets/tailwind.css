@@ -212,9 +212,9 @@
  * is in units of --chat-font-size, and media that fills the bubble cancels exactly that padding.
  */
 .bubble-pad{
-  --bp-x:calc(var(--chat-font-size) * .62);
-  --bp-t:calc(var(--chat-font-size) * .36);
-  --bp-b:calc(var(--chat-font-size) * .42);
+  --bp-x:calc(var(--chat-font-size) * .66);
+  --bp-t:calc(var(--chat-font-size) * .42);
+  --bp-b:calc(var(--chat-font-size) * .36);
   padding:var(--bp-t) var(--bp-x) var(--bp-b);
 }
 .flush-x{

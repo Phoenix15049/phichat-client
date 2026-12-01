@@ -968,7 +968,7 @@ function showDayHeader(index:number){
 
 .msg-text{
   font-size:var(--chat-font-size);
-  line-height:1.34;
+  line-height:1.38;
 }
 .msg-text.emoji-only{
   font-family:var(--font-emoji);
@@ -984,24 +984,24 @@ function showDayHeader(index:number){
   margin-top:calc(var(--chat-font-size) * .2);
 }
 /*
- * The time at the end of the last line: placed over the hidden copy (.meta-spacer) that reserves its
- * room, so a short message keeps text and time on one line and a longer one wraps the time alone.
+ * The time at the end of the last line, as in Telegram: a hidden copy (.meta-spacer) ends the text and
+ * reserves its room, so a short message keeps text and time on one line and a longer one wraps the time
+ * alone. The copy hangs a little below the text line, which gives the bubble its height under the time;
+ * the real time is placed exactly over it.
  */
 .meta-trailing{
   @apply absolute text-meta;
   inset-inline-end:var(--bp-x);
-  bottom:calc(var(--bp-b) + var(--chat-font-size) * .26);
-}
-.meta-trailing-row{
-  bottom:calc(var(--bp-b) + var(--chat-font-size) * .38);
+  bottom:var(--bp-b);
 }
 .meta-spacer{
   display:inline-block;
   visibility:hidden;
   pointer-events:none;
   user-select:none;
-  margin-inline-start:calc(var(--chat-font-size) * .55);
-  line-height:0;
+  margin-inline-start:calc(var(--chat-font-size) * .6);
+  line-height:1;
+  vertical-align:calc(var(--chat-font-size) * -.55);
 }
 .meta-spacer-row{
   margin-inline-start:auto;
