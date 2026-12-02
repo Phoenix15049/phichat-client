@@ -1,9 +1,10 @@
 /**
  * The full Unicode emoji set (emojibase) grouped like Telegram's picker, with English labels
- * and tags plus Persian keywords from Unicode CLDR for search. Loaded on first use only.
+ * and tags plus Persian keywords from Unicode CLDR for search, limited to the emoji the Apple set
+ * draws (appleEmoji.ts). Loaded on first use only.
  */
 import { ref } from 'vue'
-import { supportsFlagEmoji } from '../../utils/emojiSupport'
+import { emojiSrc } from './appleEmoji'
 
 export type EmojiItem = {
   /** Default (yellow) form. */
@@ -37,55 +38,6 @@ type CompactEmoji = {
 
 let loading: Promise<EmojiGroup[]> | null = null
 
-const EMOJI_FONT = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif"
-const SUPPORT_CACHE_KEY = 'phi.emoji.unsupported'
-
-/**
- * Returns a test for whether the system can draw an emoji. An unknown code point renders as
- * the font's "missing glyph" box, and an unknown ZWJ sequence falls apart into several glyphs
- * (much wider than one emoji). Results are cached per browser.
- */
-function createSupportCheck(): (emoji: string) => boolean {
-  const cacheKey = `${SUPPORT_CACHE_KEY}:${navigator.userAgent}`
-  let unsupported: Set<string> | null = null
-  try {
-    const cached = localStorage.getItem(cacheKey)
-    if (cached) unsupported = new Set(JSON.parse(cached))
-  } catch {}
-  if (unsupported) return emoji => !unsupported!.has(emoji)
-
-  const size = 24
-  const canvas = document.createElement('canvas')
-  canvas.width = canvas.height = size
-  const context = canvas.getContext('2d', { willReadFrequently: true })
-  if (!context) return () => true
-
-  context.font = `${size - 4}px ${EMOJI_FONT}`
-  context.textBaseline = 'top'
-  const pixels = (text: string) => {
-    context.clearRect(0, 0, size, size)
-    context.fillText(text, 0, 0)
-    return context.getImageData(0, 0, size, size).data.join(',')
-  }
-
-  // Private-use code point: never an emoji, so it shows the missing-glyph box.
-  const missing = pixels('\u{10FFFD}')
-  const reference = context.measureText('\u{1F600}').width
-  const found = new Set<string>()
-
-  const check = (emoji: string) => {
-    const ok = context.measureText(emoji).width <= reference * 1.4 && pixels(emoji) !== missing
-    if (!ok) found.add(emoji)
-    return ok
-  }
-
-  // Save the result once the caller has checked everything.
-  queueMicrotask(() => {
-    try { localStorage.setItem(cacheKey, JSON.stringify([...found])) } catch {}
-  })
-  return check
-}
-
 export function loadEmojiGroups(): Promise<EmojiGroup[]> {
   loading ??= (async () => {
     const [{ default: data }, { default: fa }] = await Promise.all([
@@ -112,12 +64,12 @@ export function loadEmojiGroups(): Promise<EmojiGroup[]> {
       groups.get(key)!.push(item)
     }
 
-    if (!supportsFlagEmoji()) groups.delete('flags')
-
-    // Newer emoji the system font cannot draw would show as empty boxes: leave them out.
-    const supported = createSupportCheck()
+    // Only emoji the Apple set has a picture for (a newer one would show as the system's glyph).
     for (const [key, items] of groups) {
-      groups.set(key, items.filter(item => supported(item.unicode)))
+      groups.set(key, items.filter(item => emojiSrc(item.unicode)).map(item => {
+        if (item.skins && !item.skins.every(skin => emojiSrc(skin))) item.skins = undefined
+        return item
+      }))
     }
 
     return ORDER.filter(key => groups.has(key)).map(key => ({

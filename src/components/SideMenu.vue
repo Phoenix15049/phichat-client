@@ -99,7 +99,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   @apply absolute top-2 start-2 w-[320px] max-w-[calc(100vw-1rem)] rounded-3xl p-3;
   transform-origin: top left;
 }
-:global([dir="rtl"]) .panel { transform-origin: top right; }
+[dir="rtl"] .panel { transform-origin: top right; }
 
 .me {
   @apply relative overflow-hidden w-full flex items-center gap-3 rounded-2xl p-2 hover:bg-ink/5 transition;

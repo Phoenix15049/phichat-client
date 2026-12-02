@@ -62,7 +62,7 @@
           <div class="flex items-center gap-2">
             <div class="flex-1 min-w-0 font-semibold text-[15px] text-ink truncate">
               <Users v-if="conversation.isGroup" class="inline w-4 h-4 me-1 text-muted align-[-3px]" :aria-label="$t('groups.group')" />
-              <bdi>{{ nameOf(conversation) }}</bdi>
+              <bdi><EmojiText :text="nameOf(conversation)" /></bdi>
               <BellOff
                 v-if="props.mutedIds?.has(conversation.peerId)"
                 class="inline w-3.5 h-3.5 ms-1 text-muted align-[-2px]"
@@ -75,12 +75,14 @@
           </div>
 
           <div class="mt-0.5 flex items-center gap-2">
-            <div class="flex-1 min-w-0 text-[13.5px] text-muted truncate">
+            <!-- The preview runs in its own direction (so an English one in the Persian list is cut
+                 at its end, with the "…" there) but stays on the list's side. -->
+            <div dir="auto" class="flex-1 min-w-0 text-[13.5px] text-muted truncate rtl:text-right ltr:text-left">
               <span v-if="conversation.lastFileUrl && !conversation.lastPreview" class="inline-flex items-center gap-1">
                 <Paperclip class="w-3.5 h-3.5 shrink-0" />
                 <span>{{ $t('common.media') }}</span>
               </span>
-              <bdi v-else>{{ conversation.lastPreview || '' }}</bdi>
+              <bdi v-else><EmojiText :text="conversation.lastPreview" /></bdi>
             </div>
             <span
               v-if="conversation.unreadCount > 0"
@@ -103,6 +105,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import EmojiText from '../../emoji/EmojiText'
 import { colorFromString, initialsOf } from '../../../utils/avatar'
 import { BellOff, Bookmark, MessagesSquare, Paperclip, Search, Users } from 'lucide-vue-next'
 import { t } from '../../../i18n'
@@ -156,7 +159,7 @@ const filtered = computed(() => {
 .chat-row-on {
   background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 22%, transparent), color-mix(in srgb, var(--color-accent) 7%, transparent));
 }
-:global([dir="rtl"]) .chat-row-on {
+[dir="rtl"] .chat-row-on {
   background: linear-gradient(270deg, color-mix(in srgb, var(--color-accent) 22%, transparent), color-mix(in srgb, var(--color-accent) 7%, transparent));
 }
 .chat-row-on::before {

@@ -6,7 +6,7 @@
       <p class="text-xs text-muted">{{ $t('settings.quickReactionsHint', { max: MAX_QUICK_REACTIONS }) }}</p>
       <div class="flex justify-center py-2">
         <div class="inline-flex items-center gap-0.5 rounded-full bg-surface px-1 py-0.5 shadow ring-1 ring-line">
-          <span v-for="emoji in prefs.quickReactions" :key="emoji" class="w-8 h-8 grid place-items-center text-[19px] emoji-font">{{ emoji }}</span>
+          <span v-for="emoji in prefs.quickReactions" :key="emoji" class="w-8 h-8 grid place-items-center text-[19px] emoji-font"><EmojiText :text="emoji" /></span>
           <span class="w-7 h-7 grid place-items-center text-muted"><ChevronDown class="w-4 h-4" /></span>
         </div>
       </div>
@@ -39,7 +39,7 @@
           :aria-label="editing ? $t('settings.removeReaction', { emoji }) : emoji"
           @click="editing ? remove(emoji) : toggleQuick(emoji)"
         >
-          {{ emoji }}
+          <EmojiText :text="emoji" />
           <span v-if="!editing && isQuick(emoji)" class="badge">{{ prefs.quickReactions.indexOf(emoji) + 1 }}</span>
           <span v-if="editing" class="remove"><X class="w-2.5 h-2.5" :stroke-width="3" /></span>
         </button>
@@ -75,6 +75,7 @@
 import { ref } from 'vue'
 import { ChevronDown, Plus, RotateCcw, X } from 'lucide-vue-next'
 import EmojiPicker from '../emoji/EmojiPicker.vue'
+import EmojiText from '../emoji/EmojiText'
 import { usePreferencesStore } from '../../stores/preferences'
 import {
   DEFAULT_QUICK_REACTIONS,

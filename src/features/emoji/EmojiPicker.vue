@@ -42,7 +42,7 @@
           :title="$t('emoji.skinTone')"
           :aria-label="$t('emoji.skinTone')"
           @click="tonesOpen = !tonesOpen"
-        >{{ TONE_SAMPLES[skinTone] }}</button>
+        ><EmojiText :text="TONE_SAMPLES[skinTone]" /></button>
         <div
           v-if="tonesOpen"
           class="absolute top-full end-0 mt-1 z-10 flex gap-0.5 p-1 rounded-xl bg-surface shadow-lg ring-1 ring-line"
@@ -54,7 +54,7 @@
             class="w-8 h-8 grid place-items-center rounded-lg text-lg emoji-font hover:bg-surface-2"
             :class="tone === skinTone ? 'bg-accent-soft' : ''"
             @click="chooseTone(tone)"
-          >{{ sample }}</button>
+          ><EmojiText :text="sample" /></button>
         </div>
       </div>
     </div>
@@ -75,7 +75,7 @@
             class="emoji-cell emoji-font"
             :title="item.label"
             @click="pick(withTone(item))"
-          >{{ withTone(item) }}</button>
+          ><EmojiText :text="withTone(item)" /></button>
         </div>
         <div v-else class="py-10 text-center text-sm text-muted">{{ $t('emoji.noResults') }}</div>
       </template>
@@ -90,7 +90,7 @@
               type="button"
               class="emoji-cell emoji-font"
               @click="pick(emoji)"
-            >{{ emoji }}</button>
+            ><EmojiText :text="emoji" /></button>
           </div>
         </section>
 
@@ -104,7 +104,7 @@
               class="emoji-cell emoji-font"
               :title="item.label"
               @click="pick(withTone(item))"
-            >{{ withTone(item) }}</button>
+            ><EmojiText :text="withTone(item)" /></button>
           </div>
         </section>
       </template>
@@ -121,6 +121,7 @@ import {
   loadEmojiGroups, recentEmojis, rememberEmoji, setSkinTone, skinTone, withTone,
   type EmojiGroup, type EmojiGroupKey
 } from './emojiData'
+import EmojiText from './EmojiText'
 
 const props = withDefaults(defineProps<{ autofocus?: boolean }>(), { autofocus: false })
 const emit = defineEmits<{ (e: 'select', emoji: string): void }>()

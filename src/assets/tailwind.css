@@ -389,6 +389,27 @@
 /* Emoji glyphs only (picker cells, reactions). */
 .emoji-font { font-family: var(--font-emoji); }
 
+/*
+ * Emoji pictures (the Apple set, see features/emoji/appleEmoji.ts) inside text: a little larger than
+ * the letters and sunk to sit on the line like a glyph, as in Telegram. Where an emoji stands alone
+ * (picker cells, reactions: .emoji-font) it takes the size of the glyph it replaces.
+ */
+img.emoji {
+  display: inline-block;
+  width: 1.25em;
+  height: 1.25em;
+  margin: 0 .04em;
+  vertical-align: -.27em;
+  object-fit: contain;
+  -webkit-user-drag: none;
+}
+.emoji-font img.emoji {
+  width: 1.12em;
+  height: 1.12em;
+  margin: 0;
+  vertical-align: middle;
+}
+
 /* Text that follows its own direction (mixed Persian / English). */
 .auto-dir { unicode-bidi: plaintext; }
 .text-start { text-align: start; }

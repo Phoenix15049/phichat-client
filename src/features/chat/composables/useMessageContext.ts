@@ -8,6 +8,7 @@ import type {
   ChatUser,
   UiMessage
 } from '../../../types/chat'
+import { focusAtEnd } from '../../../utils/caret'
 
 type SelectedUser =
   Pick<ChatUser, 'id' | 'username'> | null
@@ -16,7 +17,7 @@ type UseMessageContextOptions = {
   myId: Ref<string>
   selectedUser: Ref<SelectedUser>
   text: Ref<string>
-  msgInput: Ref<HTMLTextAreaElement | null>
+  msgInput: Ref<HTMLElement | null>
   scrollBox: Ref<HTMLElement | null>
 
   startTyping:
@@ -206,16 +207,7 @@ export function useMessageContext({
     replyingTo.value = null
 
     nextTick(() => {
-      const element = msgInput.value
-
-      element?.focus()
-
-      try {
-        element?.setSelectionRange(
-          element.value.length,
-          element.value.length
-        )
-      } catch {}
+      focusAtEnd(msgInput.value)
     })
 
     const userId =

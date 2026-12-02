@@ -2,6 +2,8 @@
 // Push messages never contain message text: the server cannot read it (end-to-end encryption).
 
 const SHELL_CACHE = 'phichat-shell-v1'
+// Emoji pictures live in a folder named after their set (/emoji/apple-16/), so they never change.
+const EMOJI_CACHE = 'phichat-emoji'
 
 const TEXT = {
   fa: { app: 'فی‌چت', newMessage: 'پیام جدید' },
@@ -15,7 +17,7 @@ self.addEventListener('install', () => {
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     for (const key of await caches.keys()) {
-      if (key !== SHELL_CACHE) await caches.delete(key)
+      if (key !== SHELL_CACHE && key !== EMOJI_CACHE) await caches.delete(key)
     }
     await self.clients.claim()
   })())
@@ -48,14 +50,16 @@ self.addEventListener('fetch', event => {
     return
   }
 
-  // Built files have content hashes in their names, so a cached copy never goes stale.
-  if (url.pathname.startsWith('/assets/')) {
+  // Built files have content hashes in their names, and emoji folders are versioned, so a cached
+  // copy never goes stale.
+  const isEmoji = url.pathname.startsWith('/emoji/')
+  if (url.pathname.startsWith('/assets/') || isEmoji) {
     event.respondWith((async () => {
       const cached = await caches.match(request)
       if (cached) return cached
       const response = await fetch(request)
       if (response.ok) {
-        const cache = await caches.open(SHELL_CACHE)
+        const cache = await caches.open(isEmoji ? EMOJI_CACHE : SHELL_CACHE)
         await cache.put(request, response.clone())
       }
       return response

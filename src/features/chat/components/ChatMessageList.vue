@@ -66,7 +66,7 @@
               class="mb-0.5 text-[13px] font-semibold truncate"
               :class="isMediaOnly(msg,album)?'px-1 pb-1':''"
               :style="{ color: group.senderColor(msg.senderId) }"
-            ><bdi>{{ group.senderName(msg.senderId) }}</bdi></div>
+            ><bdi><EmojiText :text="group.senderName(msg.senderId)" /></bdi></div>
 
             <div v-if="msg.forwardedFromSenderId" class="mb-0.5 text-[12.5px] font-medium text-accent" :class="isMediaOnly(msg,album)?'px-1 pb-1':''">
               {{ $t('chat.forwardedFrom') }}
@@ -86,7 +86,7 @@
               class="reply-quote"
               @click.stop="actions.jumpToReply(msg.replyToMessageId)"
             >
-              <span class="block truncate"><bdi>{{ actions.resolveReplyPreview(msg.replyToMessageId) }}</bdi></span>
+              <span class="block truncate"><bdi><EmojiText :text="actions.resolveReplyPreview(msg.replyToMessageId)" /></bdi></span>
             </button>
 
             <div v-if="msg.isDeleted" class="text-[13px] text-meta italic">{{ $t('chat.messageDeleted') }}</div>
@@ -99,7 +99,7 @@
               data-text-selectable
             >
               <template v-for="(part,i) in toParts(msg.plainText)" :key="i">
-                <span v-if="part.t==='text'">{{ part.s }}</span>
+                <span v-if="part.t==='text'"><EmojiText :text="part.s" /></span>
                 <a
                   v-else-if="part.t==='link'"
                   :href="part.href"
@@ -230,7 +230,7 @@
               class="msg-text whitespace-pre-wrap break-words select-text text-start auto-dir"
               :class="isFlush(msg,album)?'caption-text':'mt-1'"
               data-text-selectable
-            >{{ captionOf(msg,album) }}</div>
+            ><EmojiText :text="captionOf(msg,album)" /></div>
 
             <div
               v-if="msg.reactions?.length"
@@ -245,7 +245,7 @@
                 :class="reaction.mine?'bg-accent text-white':'bg-accent/15 text-accent-strong hover:bg-accent/25'"
                 @click.stop="actions.applyReaction(msg,reaction.emoji)"
               >
-                <span class="emoji-font leading-none text-[1.15em]">{{ reaction.emoji }}</span>
+                <span class="emoji-font leading-none text-[1.15em]"><EmojiText :text="reaction.emoji" /></span>
                 <span>{{ reaction.count }}</span>
               </button>
               <span v-if="trailingMeta(msg,album)==='reactions'" class="meta-spacer meta-spacer-row" aria-hidden="true"><ChatMessageMeta v-bind="metaProps(msg,album)"/></span>
@@ -313,7 +313,7 @@
             class="react-item emoji-font"
             :class="isMyReaction(dock.msg,emoji)?'react-item-on':''"
             @click.stop="actions.applyReaction(dock.msg,emoji)"
-          >{{ emoji }}</button>
+          ><EmojiText :text="emoji" /></button>
           <button
             type="button"
             class="react-item text-muted hover:text-ink"
@@ -369,7 +369,7 @@
                 type="button"
                 class="reaction-btn emoji-font"
                 @click.stop="contextMenu.msg&&actions.applyReaction(reactionTarget(contextMenu.msg),emoji)"
-              >{{ emoji }}</button>
+              ><EmojiText :text="emoji" /></button>
 
               <button
                 type="button"
@@ -453,6 +453,7 @@ import ChatVideoThumb from './ChatVideoThumb.vue'
 import MusicMessage from './MusicMessage.vue'
 import VoiceMessage from './VoiceMessage.vue'
 import ChatMessageMeta from './ChatMessageMeta.vue'
+import EmojiText from '../../emoji/EmojiText'
 import { isRtl, type AppLocale } from '../../../i18n'
 
 type MaybePromise=void|Promise<void>

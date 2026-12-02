@@ -90,18 +90,26 @@
 
         <!-- Message -->
         <div v-show="!recorder.recording.value" class="flex-1 min-w-0 rounded-[22px]">
-          <textarea
+          <!-- An editable box rather than a textarea, so emoji show as Apple pictures (emojiEditor.ts). -->
+          <div
             :ref="bindMessageInput"
-            :value="props.modelValue"
-            rows="1"
-            dir="auto"
-            :placeholder="props.slowLeft ? $t('groups.slowModeWait', { n: props.slowLeft }) : $t('chat.writeMessage')"
-            class="tg-text tg-fade block w-full bg-transparent border-0 px-4 py-2.5 leading-6 resize-none overflow-y-auto box-border will-change-[height] outline-none text-ink placeholder:text-muted"
+            contenteditable="true"
+            role="textbox"
+            aria-multiline="true"
+            :aria-label="placeholder"
+            :data-placeholder="placeholder"
+            :dir="props.modelValue ? 'auto' : undefined"
+            class="composer-editor tg-text tg-fade block w-full px-4 py-2.5 leading-6 overflow-y-auto box-border will-change-[height] outline-none text-ink"
             style="transition: height .14s ease; font-size: var(--chat-font-size);"
             @keydown.enter="onEnter"
+            @beforeinput="onBeforeInput"
             @input="handleInput"
+            @compositionend="handleInput"
+            @paste="onPaste"
+            @cut="onCut"
+            @drop="onDrop"
             @blur="emit('composer-blur')"
-          />
+          ></div>
         </div>
 
         <!-- Emoji -->
@@ -178,7 +186,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, type ComponentPublicInstance } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue'
+import { useI18n } from 'vue-i18n'
 import {
   Check, File as FileIcon, Image as ImageIcon, Link2, Mic, Paperclip, Pencil, Reply, SendHorizontal, Smile, X
 } from 'lucide-vue-next'
@@ -186,6 +195,9 @@ import type { LinkPreviewMeta } from '../../../services/e2ee/messageCodec'
 import { useVoiceRecorder, type RecordedVoice } from '../composables/useVoiceRecorder'
 import EmojiPicker from '../../emoji/EmojiPicker.vue'
 import { usePreferencesStore } from '../../../stores/preferences'
+import {
+  caretOffset, fixTail, insertText, needsNormalizing, readText, render, selectionIn, setCaretOffset
+} from '../../emoji/emojiEditor'
 
 const props = defineProps<{
   modelValue: string
@@ -202,7 +214,7 @@ const props = defineProps<{
   slowLeft: number
   linkPreview: LinkPreviewMeta | null
   linkPreviewLoading: boolean
-  setMessageInput: (element: HTMLTextAreaElement | null) => void
+  setMessageInput: (element: HTMLElement | null) => void
   setFileInput: (element: HTMLInputElement | null) => void
   setMediaInput: (element: HTMLInputElement | null) => void
 }>()
@@ -267,28 +279,127 @@ function onEscape(event: KeyboardEvent) {
 onMounted(() => {
   document.addEventListener('pointerdown', onPressOutside, true)
   document.addEventListener('keydown', onEscape)
+  document.addEventListener('selectionchange', rememberCaret)
 })
 
 onBeforeUnmount(() => {
   document.removeEventListener('pointerdown', onPressOutside, true)
   document.removeEventListener('keydown', onEscape)
+  document.removeEventListener('selectionchange', rememberCaret)
 })
-let textarea: HTMLTextAreaElement | null = null
+
+const { t } = useI18n()
+const placeholder = computed(() => props.slowLeft ? t('groups.slowModeWait', { n: props.slowLeft }) : t('chat.writeMessage'))
+
+let editor: HTMLElement | null = null
+/** Where the caret was last in the box, so an emoji from the picker goes there. */
+let savedCaret: number | null = null
+
+function rememberCaret() {
+  if (!editor) return
+  const offset = caretOffset(editor)
+  if (offset !== null) savedCaret = offset
+}
 
 function handleInput(event: Event) {
-  emit('update:modelValue', (event.target as HTMLTextAreaElement).value)
+  const element = editor
+  if (!element || (event as InputEvent).isComposing) return
+
+  // An emoji typed as text (the system's emoji panel), or something the browser added: redraw.
+  if (needsNormalizing(element)) {
+    const offset = caretOffset(element)
+    render(element, readText(element))
+    if (offset !== null) setCaretOffset(element, offset)
+  } else {
+    const text = readText(element)
+    const tail = element.lastChild instanceof HTMLBRElement && element.lastChild.hasAttribute('data-tail')
+    if (text.endsWith('\n') !== tail) {
+      const offset = caretOffset(element)
+      fixTail(element)
+      if (offset !== null) setCaretOffset(element, offset)
+    }
+  }
+
+  const text = readText(element)
+  // Empty for real, so the placeholder shows.
+  if (!text && element.childNodes.length) element.replaceChildren()
+  emit('update:modelValue', text)
   emit('composer-input', event)
+}
+
+/** After a change made here (not by typing): the same path as typing. */
+function changed() {
+  editor?.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+// Text set from outside (a draft, an edit, the box emptied after sending).
+watch(() => props.modelValue, value => {
+  const element = editor
+  if (!element || value === readText(element)) return
+  const focused = document.activeElement === element
+  render(element, value)
+  if (focused) setCaretOffset(element, value.length)
+})
+
+function insertNewline() {
+  if (!editor) return
+  insertText(editor, '\n')
+  changed()
 }
 
 /** Enter sends (Shift+Enter: new line), or Ctrl/Cmd+Enter when "send with Enter" is off. */
 function onEnter(event: KeyboardEvent) {
   if (event.isComposing) return
+  // The browser's own Enter would add a block element; a line break is just "\n" here.
+  event.preventDefault()
   const modifier = event.ctrlKey || event.metaKey
   const send = preferences.prefs.sendWithEnter ? !event.shiftKey && !modifier : modifier
-  if (send) {
+  if (send) submit()
+  else insertNewline()
+}
+
+function onBeforeInput(payload: Event) {
+  const event = payload as InputEvent
+  // Plain text only: no bold or italic from the keyboard.
+  if (event.inputType.startsWith('format')) {
     event.preventDefault()
-    submit()
+  } else if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') {
+    // Phone keyboards send these without an Enter key event.
+    event.preventDefault()
+    insertNewline()
   }
+}
+
+function onPaste(event: ClipboardEvent) {
+  event.preventDefault()
+  const text = event.clipboardData?.getData('text/plain').replace(/\r\n?/g, '\n')
+  if (!text || !editor) return
+  insertText(editor, text)
+  changed()
+}
+
+function onCut(event: ClipboardEvent) {
+  const range = editor && selectionIn(editor)
+  if (!editor || !range || range.collapsed || !event.clipboardData) return
+  event.preventDefault()
+  event.clipboardData.setData('text/plain', readText(range.cloneContents()))
+  insertText(editor, '')
+  changed()
+}
+
+function onDrop(event: DragEvent) {
+  // Never let a dropped page or picture into the box; dropped text goes where it was dropped.
+  event.preventDefault()
+  const text = event.dataTransfer?.getData('text/plain')
+  if (!text || !editor || event.dataTransfer?.files.length) return
+  const at = document.caretRangeFromPoint?.(event.clientX, event.clientY)
+  if (at) {
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(at)
+  }
+  insertText(editor, text.replace(/\r\n?/g, '\n'))
+  changed()
 }
 
 /** Bumped on every send: restarts the send icon's little flight. */
@@ -298,23 +409,18 @@ function submit() {
   if (props.canSend && !props.editing) sendPulse.value++
   emit('send')
   // Keep typing in place (a click on the send button must not take the focus away).
-  textarea?.focus({ preventScroll: true })
+  editor?.focus({ preventScroll: true })
 }
 
-/** Inserts at the caret and keeps typing where the emoji went. */
-async function insertEmoji(emoji: string) {
-  const element = textarea
+/** Inserts at the caret (where it last was in the box) and keeps typing after the emoji. */
+function insertEmoji(emoji: string) {
+  const element = editor
   if (!element) return
-
-  const start = element.selectionStart ?? element.value.length
-  const end = element.selectionEnd ?? start
-  element.value = element.value.slice(0, start) + emoji + element.value.slice(end)
-  element.dispatchEvent(new Event('input', { bubbles: true }))
-
-  await nextTick()
-  const caret = start + emoji.length
-  element.focus()
-  element.setSelectionRange(caret, caret)
+  const inside = !!selectionIn(element)
+  element.focus({ preventScroll: true })
+  if (!inside) setCaretOffset(element, savedCaret ?? readText(element).length)
+  insertText(element, emoji)
+  changed()
 }
 
 function pickAttachment(kind: 'open-file' | 'open-media') {
@@ -324,8 +430,9 @@ function pickAttachment(kind: 'open-file' | 'open-media') {
 }
 
 function bindMessageInput(element: Element | ComponentPublicInstance | null) {
-  textarea = element instanceof HTMLTextAreaElement ? element : null
-  props.setMessageInput(textarea)
+  editor = element instanceof HTMLElement ? element : null
+  if (editor && readText(editor) !== props.modelValue) render(editor, props.modelValue)
+  props.setMessageInput(editor)
 }
 
 function bindFileInput(element: Element | ComponentPublicInstance | null) {
@@ -340,11 +447,17 @@ function bindMediaInput(element: Element | ComponentPublicInstance | null) {
 <style scoped>
 @reference "../../../assets/tailwind.css";
 
-.composer textarea {
-  resize: none !important;
-  overflow-y: auto;
+.composer-editor {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  text-align: start;
 }
-.composer textarea::-webkit-resizer { display: none; }
+/* The placeholder, while the box is empty. */
+.composer-editor:empty::before {
+  content: attr(data-placeholder);
+  @apply text-muted pointer-events-none;
+}
 
 .tg-text {
   scrollbar-width: none;
@@ -365,7 +478,7 @@ function bindMediaInput(element: Element | ComponentPublicInstance | null) {
   @apply absolute bottom-full start-0 mb-2 w-64 p-1.5 rounded-2xl bg-surface shadow-xl ring-1 ring-line z-50;
   transform-origin: bottom left;
 }
-:global([dir="rtl"]) .attach-menu { transform-origin: bottom right; }
+[dir="rtl"] .attach-menu { transform-origin: bottom right; }
 .attach-item {
   @apply w-full flex items-center gap-3 rounded-xl p-2 text-start hover:bg-surface-2 transition-colors;
 }
@@ -399,7 +512,7 @@ function bindMediaInput(element: Element | ComponentPublicInstance | null) {
   46% { transform: translateX(-8px) scale(.8); opacity: 0; }
   100% { transform: translateX(0) scale(1); opacity: 1; }
 }
-:global([dir="rtl"]) .send-fly { animation-name: send-fly-rtl; }
+[dir="rtl"] .send-fly { animation-name: send-fly-rtl; }
 @keyframes send-fly-rtl {
   0% { transform: translateX(0) scale(1); opacity: 1; }
   45% { transform: translateX(-10px) scale(.8); opacity: 0; }

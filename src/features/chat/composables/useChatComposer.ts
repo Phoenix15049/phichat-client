@@ -40,7 +40,7 @@ type UseChatComposerOptions = {
   text: Ref<string>
 
   msgInput:
-    Ref<HTMLTextAreaElement | null>
+    Ref<HTMLElement | null>
 
   editingMessage:
     Ref<UiMessage | null>
@@ -158,7 +158,7 @@ export function useChatComposer({
   }
 
   function autoGrow(
-    element?: HTMLTextAreaElement | null,
+    element?: HTMLElement | null,
     options?: {
       animate?: boolean
     }
@@ -314,7 +314,7 @@ export function useChatComposer({
 
     autoGrow(
       event.target as
-        HTMLTextAreaElement,
+        HTMLElement,
       {
         animate: true
       }

@@ -5,7 +5,7 @@
       <div class="flex items-center gap-2 min-h-9">
         <Transition name="auth-swap">
           <button
-            v-if="step > 1"
+            v-if="step > 1 || smsSent"
             type="button"
             class="auth-eye -ms-2"
             :aria-label="$t('common.back')"
@@ -14,20 +14,41 @@
             <ArrowLeft class="w-5 h-5 rtl:rotate-180" />
           </button>
         </Transition>
-        <span class="text-[12.5px] font-semibold text-accent-strong tabular-nums">{{ $t('auth.stepOf', { current: step, total: 3 }) }}</span>
+        <span class="reg-step-count">
+          <Transition :name="direction === 1 ? 'reg-roll-up' : 'reg-roll-down'">
+            <span :key="step" class="tabular-nums">{{ $t('auth.stepOf', { current: step, total: 3 }) }}</span>
+          </Transition>
+        </span>
       </div>
       <h1 class="mt-1 text-[26px] leading-tight font-extrabold text-ink tracking-tight">{{ $t('auth.registerTitle') }}</h1>
       <p class="mt-1.5 text-[14px] text-muted">{{ $t('auth.registerSubtitle') }}</p>
 
-      <ol class="reg-steps mt-5" :style="{ '--progress': (step - 1) / 2 }">
-        <li v-for="(label, i) in stepLabels" :key="label" class="reg-step" :class="{ 'reg-step-done': step > i + 1, 'reg-step-now': step === i + 1 }">
-          <span class="reg-step-dot">
-            <Transition name="auth-swap" mode="out-in">
-              <Check v-if="step > i + 1" key="done" class="w-3.5 h-3.5" :stroke-width="3" />
-              <span v-else key="n" class="tabular-nums">{{ i + 1 }}</span>
-            </Transition>
-          </span>
-          <span class="reg-step-label">{{ label }}</span>
+      <!-- The three steps. The track fills toward the next dot (half-way once the code is sent);
+           a finished step can be clicked to go back to it, and a step already reached to return. -->
+      <ol class="reg-steps mt-5" :style="{ '--progress': progress }">
+        <li
+          v-for="(label, i) in stepLabels"
+          :key="i"
+          class="reg-step"
+          :class="{ 'reg-step-done': isDone(i + 1), 'reg-step-now': step === i + 1 }"
+        >
+          <button
+            type="button"
+            class="reg-step-btn"
+            :disabled="step === i + 1 || !canVisit(i + 1)"
+            :aria-current="step === i + 1 ? 'step' : undefined"
+            @click="visit(i + 1)"
+          >
+            <span class="reg-step-dot">
+              <Transition name="reg-dot" mode="out-in">
+                <svg v-if="isDone(i + 1)" key="done" class="reg-check" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5.5 12.5l4.2 4.2L18.5 8" />
+                </svg>
+                <span v-else key="n" class="tabular-nums">{{ i + 1 }}</span>
+              </Transition>
+            </span>
+            <span class="reg-step-label">{{ label }}</span>
+          </button>
         </li>
       </ol>
     </div>
@@ -37,15 +58,48 @@
       <div v-if="step === 1" key="step1">
         <p class="reg-hint">{{ $t('auth.stepPhoneHint') }}</p>
         <Transition :name="smsSent ? 'auth-next' : 'auth-prev'" mode="out-in" @after-enter="focusStep">
-          <form v-if="!smsSent" key="phone" class="space-y-4" novalidate @submit.prevent="sendCode">
+          <form v-if="!smsSent" key="phone" class="space-y-4" novalidate @submit.prevent="onPhoneSubmit">
             <PhoneInput v-model="phoneE164" :default-country="'IR'" />
-            <button type="submit" class="auth-submit" :disabled="!phoneE164 || sending || cooldown > 0" v-ripple>
+
+            <Transition name="auth-alert" mode="out-in">
+              <!-- This number is already verified: carry on without a new code. -->
+              <div v-if="phoneVerified" key="verified" class="auth-alert auth-alert-info">
+                <ShieldCheck class="w-[18px] h-[18px] shrink-0" />
+                <i18n-t keypath="auth.phoneVerified" tag="span">
+                  <template #phone><bdi dir="ltr" class="font-semibold whitespace-nowrap">{{ phoneE164 }}</bdi></template>
+                </i18n-t>
+              </div>
+              <!-- A code went to this number and still works: go back to typing it. -->
+              <div v-else-if="codeAlive" key="sent" class="auth-alert auth-alert-info">
+                <MessageSquareText class="w-[18px] h-[18px] shrink-0" />
+                <span>
+                  <i18n-t keypath="auth.codeAlreadySent" tag="span">
+                    <template #phone><bdi dir="ltr" class="font-semibold whitespace-nowrap">{{ phoneE164 }}</bdi></template>
+                  </i18n-t>
+                  <span class="block mt-0.5 text-muted text-[12.5px] tabular-nums">{{ $t('auth.codeValidFor', { time: codeTimeLeft }) }}</span>
+                </span>
+              </div>
+            </Transition>
+
+            <button type="submit" class="auth-submit" :disabled="!phoneE164 || sending || (!phoneVerified && !codeAlive && cooldown > 0)" v-ripple>
               <Transition name="auth-swap" mode="out-in">
-                <span v-if="sending" key="busy" class="auth-submit-inner"><Loader2 class="w-5 h-5 animate-spin" /><span>{{ $t('common.sending') }}</span></span>
+                <span v-if="phoneVerified" key="continue" class="auth-submit-inner"><span>{{ $t('auth.continue') }}</span><ArrowRight class="w-[18px] h-[18px] rtl:rotate-180" /></span>
+                <span v-else-if="codeAlive" key="enter" class="auth-submit-inner"><KeyRound class="w-[18px] h-[18px]" /><span>{{ $t('auth.enterCode') }}</span></span>
+                <span v-else-if="sending" key="busy" class="auth-submit-inner"><Loader2 class="w-5 h-5 animate-spin" /><span>{{ $t('common.sending') }}</span></span>
                 <span v-else-if="cooldown > 0" key="wait" class="auth-submit-inner tabular-nums"><Clock class="w-[18px] h-[18px]" /><span>{{ $t('auth.resendIn', { seconds: cooldown }) }}</span></span>
                 <span v-else key="idle" class="auth-submit-inner"><span>{{ $t('auth.sendCode') }}</span><ArrowRight class="w-[18px] h-[18px] rtl:rotate-180" /></span>
               </Transition>
             </button>
+
+            <!-- A new code is still possible, after the wait. -->
+            <Transition name="auth-alert">
+              <div v-if="codeAlive && !phoneVerified" class="text-center text-[13px]">
+                <span v-if="cooldown > 0" class="text-muted tabular-nums">{{ $t('auth.newCodeIn', { seconds: cooldown }) }}</span>
+                <button v-else type="button" class="auth-link" :disabled="sending" @click="sendCode">
+                  <Loader2 v-if="sending" class="inline w-3.5 h-3.5 animate-spin me-1" />{{ $t('auth.sendNewCode') }}
+                </button>
+              </div>
+            </Transition>
           </form>
 
           <form v-else key="code" class="space-y-5" novalidate @submit.prevent="verifyCode">
@@ -206,8 +260,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  AlertCircle, ArrowLeft, ArrowRight, AtSign, Check, CircleCheck, CircleX, Clock, Eye, EyeOff, Loader2, Lock,
-  LogIn, ShieldCheck, Sparkles, TriangleAlert, UserRound
+  AlertCircle, ArrowLeft, ArrowRight, AtSign, Check, CircleCheck, CircleX, Clock, Eye, EyeOff, KeyRound, Loader2, Lock,
+  LogIn, MessageSquareText, ShieldCheck, Sparkles, TriangleAlert, UserRound
 } from 'lucide-vue-next'
 import PhoneInput from '../components/PhoneInput.vue'
 import AuthLayout from '../features/auth/AuthLayout.vue'
@@ -258,39 +312,82 @@ function goTo(next: 1 | 2 | 3) {
   clearError()
 }
 
+/** Back one screen: from the code to the number, or to the previous step. */
 function goBack() {
   if (step.value > 1) goTo((step.value - 1) as 1 | 2)
+  else if (smsSent.value) showPhoneForm()
 }
 
 // ---------- Step 1: phone and code ----------
 
+/** How long a code works on the server (SmsCodeOptions.CodeLifetimeMinutes). */
+const CODE_LIFETIME_MS = 5 * 60_000
+const RESEND_SECONDS = 60
+const STATE_KEY = 'phi.register'
+
 const phoneE164 = ref<string | null>(null)
+/** The code form is showing (otherwise the number form). */
 const smsSent = ref(false)
 const smsCode = ref('')
 const sending = ref(false)
 const verifying = ref(false)
 const codeError = ref(false)
-const cooldown = ref(0)
 const otp = ref<InstanceType<typeof OtpInput> | null>(null)
-let timer: number | null = null
+
+/** The number the last code went to, and when: that code keeps working after the user steps back. */
+const sentTo = ref<string | null>(null)
+const sentAt = ref(0)
+/** No new code before this time (ms), whatever the number. */
+const cooldownUntil = ref(0)
 
 /** Issued by the server once the phone is verified; required to create the account. */
 const registrationToken = ref<string | null>(null)
+const verifiedPhone = ref<string | null>(null)
 
-function startCooldown(seconds = 60) {
-  cooldown.value = seconds
-  if (timer) window.clearInterval(timer)
-  timer = window.setInterval(() => {
-    cooldown.value -= 1
-    if (cooldown.value <= 0 && timer) {
-      window.clearInterval(timer)
-      timer = null
+// One clock drives the countdowns.
+const now = ref(Date.now())
+const clock = window.setInterval(() => { now.value = Date.now() }, 1000)
+
+const cooldown = computed(() => Math.max(0, Math.ceil((cooldownUntil.value - now.value) / 1000)))
+const codeAlive = computed(() => !!sentTo.value && sentTo.value === phoneE164.value && now.value < sentAt.value + CODE_LIFETIME_MS)
+const codeTimeLeft = computed(() => {
+  const seconds = Math.max(0, Math.ceil((sentAt.value + CODE_LIFETIME_MS - now.value) / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+})
+const phoneVerified = computed(() => !!registrationToken.value && verifiedPhone.value === phoneE164.value)
+
+// Where and when the last code went (never the code) survives a reload or a trip to another
+// page, so a code that already arrived can still be typed in.
+try {
+  const saved = JSON.parse(sessionStorage.getItem(STATE_KEY) ?? 'null')
+  if (saved && typeof saved === 'object') {
+    cooldownUntil.value = Number(saved.cooldownUntil) || 0
+    if (typeof saved.sentTo === 'string' && Date.now() < Number(saved.sentAt) + CODE_LIFETIME_MS) {
+      sentTo.value = saved.sentTo
+      sentAt.value = Number(saved.sentAt)
+      phoneE164.value = saved.sentTo
+      smsSent.value = true
     }
-  }, 1000)
+  }
+} catch {
+  // Storage blocked: start fresh.
 }
 
+watch([sentTo, sentAt, cooldownUntil], () => {
+  try {
+    sessionStorage.setItem(STATE_KEY, JSON.stringify({ sentTo: sentTo.value, sentAt: sentAt.value, cooldownUntil: cooldownUntil.value }))
+  } catch {
+    // Storage blocked: the state just does not outlive the page.
+  }
+})
+
+// The code expires while the code form is open: back to the number, where a new one can be sent.
+watch(codeAlive, alive => {
+  if (!alive && smsSent.value && step.value === 1 && !verifying.value) showPhoneForm()
+})
+
 onBeforeUnmount(() => {
-  if (timer) window.clearInterval(timer)
+  window.clearInterval(clock)
   if (uTimer) window.clearTimeout(uTimer)
 })
 
@@ -299,31 +396,51 @@ function retryAfterSeconds(e: any): number | null {
   return Number.isFinite(value) && value > 0 ? Math.ceil(value) : null
 }
 
+/** The number form's button: carry on, go back to the code, or send one. */
+function onPhoneSubmit() {
+  if (phoneVerified.value) goTo(2)
+  else if (codeAlive.value) showCodeForm()
+  else void sendCode()
+}
+
+function showCodeForm() {
+  clearError()
+  smsSent.value = true
+}
+
+function showPhoneForm() {
+  clearError()
+  smsSent.value = false
+}
+
 async function sendCode() {
   if (!phoneE164.value) {
     showError(t('auth.invalidPhone'))
     return
   }
+  if (cooldown.value > 0 || sending.value) return
   clearError()
   sending.value = true
+  const phone = phoneE164.value
   try {
-    await requestSmsCode({ phoneNumber: phoneE164.value })
-    startCooldown(60)
-    smsSent.value = true
+    await requestSmsCode({ phoneNumber: phone })
+    sentTo.value = phone
+    sentAt.value = Date.now()
+    now.value = sentAt.value
+    cooldownUntil.value = sentAt.value + RESEND_SECONDS * 1000
     smsCode.value = ''
+    smsSent.value = true
   } catch (e) {
     showError(getErrorMessage(e, t('auth.sendCodeFailed')))
     const wait = retryAfterSeconds(e)
-    if (wait && wait <= 3600) startCooldown(wait)
+    if (wait && wait <= 3600) cooldownUntil.value = Date.now() + wait * 1000
   } finally {
     sending.value = false
   }
 }
 
 function changeNumber() {
-  smsSent.value = false
-  smsCode.value = ''
-  clearError()
+  showPhoneForm()
 }
 
 async function verifyCode() {
@@ -336,11 +453,17 @@ async function verifyCode() {
     if (!result.isNewUser && result.auth) {
       // The phone already has an account: this is just a sign-in.
       storeTokenFromAuthResponse(result.auth)
+      try { sessionStorage.removeItem(STATE_KEY) } catch { /* nothing to clean */ }
       await router.push('/chat')
       return
     }
 
     registrationToken.value = result.registrationToken ?? null
+    verifiedPhone.value = phoneE164.value
+    // The code is used up: going back shows the number as verified instead.
+    sentTo.value = null
+    smsCode.value = ''
+    smsSent.value = false
     goTo(2)
   } catch (e) {
     codeError.value = getErrorCode(e) === 'sms_code_invalid'
@@ -413,9 +536,33 @@ function goStep3() {
   goTo(3)
 }
 
+// ---------- Stepper ----------
+
+/** How far the track is filled: half-way to the next dot once the code is on its way. */
+const progress = computed(() => (step.value - 1) / 2 + (step.value === 1 && smsSent.value ? .25 : 0))
+
+function isDone(n: number) {
+  if (n === 1) return step.value > 1 || phoneVerified.value
+  if (n === 2) return step.value > 2
+  return done.value
+}
+
+/** A step opens once what it needs is in place: a verified number, then a valid account. */
+function canVisit(n: number) {
+  if (n === 1) return true
+  if (n === 2) return phoneVerified.value
+  return phoneVerified.value && accountValid.value
+}
+
+function visit(n: number) {
+  if (n !== step.value && canVisit(n)) goTo(n as 1 | 2 | 3)
+}
+
 /** Once a step (or the code form) has slid in, its first field takes the focus. */
 function focusStep() {
-  if (step.value === 1) otp.value?.focus()
+  if (step.value === 1) {
+    if (smsSent.value) otp.value?.focus()
+  }
   else if (step.value === 2) usernameField.value?.focus()
   else firstField.value?.focus()
 }
@@ -450,6 +597,7 @@ async function completeRegister() {
     })
 
     storeTokenFromAuthResponse(auth)
+    try { sessionStorage.removeItem(STATE_KEY) } catch { /* nothing to clean */ }
 
     if (displayName.value) {
       try {
@@ -465,6 +613,7 @@ async function completeRegister() {
   } catch (e) {
     if (getErrorCode(e) === 'phone_verification_invalid') {
       registrationToken.value = null
+      verifiedPhone.value = null
       smsSent.value = false
       smsCode.value = ''
       goTo(1)
@@ -486,15 +635,32 @@ async function completeRegister() {
   @apply -mt-1 mb-4 text-[13.5px] text-muted leading-relaxed;
 }
 
+/* ---------- Step count ("Step 1 of 3"): the new one rolls in ---------- */
+.reg-step-count {
+  @apply relative inline-grid overflow-hidden text-[12.5px] font-semibold text-accent-strong;
+}
+.reg-step-count > * {
+  @apply col-start-1 row-start-1;
+}
+.reg-roll-up-enter-active, .reg-roll-up-leave-active,
+.reg-roll-down-enter-active, .reg-roll-down-leave-active {
+  transition: transform .32s cubic-bezier(.3, 1.1, .4, 1), opacity .22s ease;
+}
+.reg-roll-up-enter-from, .reg-roll-down-leave-to { transform: translateY(100%); opacity: 0; }
+.reg-roll-up-leave-to, .reg-roll-down-enter-from { transform: translateY(-100%); opacity: 0; }
+
 /* ---------- Stepper ---------- */
 .reg-steps {
   @apply relative grid grid-cols-3;
+  --dot: 30px;
+  --ease: cubic-bezier(.3, 1, .4, 1);
 }
-/* The track between the first and last dot, and its filled part. */
+/* The track between the first and last dot, and its filled part with a soft glow at its head. */
 .reg-steps::before,
 .reg-steps::after {
   content: '';
-  @apply absolute top-[13px] h-[3px] rounded-full;
+  @apply absolute h-[3px] rounded-full;
+  top: calc(var(--dot) / 2 - 1.5px);
   inset-inline-start: calc(100% / 6);
 }
 .reg-steps::before {
@@ -504,29 +670,105 @@ async function completeRegister() {
 .reg-steps::after {
   width: calc((100% - 100% / 3) * var(--progress));
   background: linear-gradient(90deg, var(--color-accent), var(--color-accent-strong));
-  transition: width .45s cubic-bezier(.3, 1, .4, 1);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--color-accent) 55%, transparent);
+  transition: width .6s var(--ease);
 }
+[dir="rtl"] .reg-steps::after {
+  background: linear-gradient(-90deg, var(--color-accent), var(--color-accent-strong));
+}
+
 .reg-step {
-  @apply relative z-10 flex flex-col items-center gap-1.5;
+  @apply relative z-10 flex justify-center;
 }
+.reg-step-btn {
+  @apply flex flex-col items-center gap-1.5 rounded-xl px-2 outline-none;
+}
+.reg-step-btn:not(:disabled) {
+  @apply cursor-pointer;
+}
+.reg-step-btn:focus-visible .reg-step-dot {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 45%, transparent);
+}
+
 .reg-step-dot {
-  @apply w-[29px] h-[29px] grid place-items-center rounded-full text-[12.5px] font-bold bg-surface text-muted transition-all duration-300;
+  @apply relative grid place-items-center rounded-full text-[12.5px] font-bold bg-surface text-muted;
+  width: var(--dot);
+  height: var(--dot);
   box-shadow: inset 0 0 0 2px var(--color-line);
+  transition: background-color .3s ease, color .3s ease, box-shadow .3s ease, transform .3s var(--ease);
 }
-.reg-step-label {
-  @apply text-[12px] font-medium text-muted transition-colors;
+/* A soft halo breathes around the current step. */
+.reg-step-dot::before {
+  content: '';
+  @apply absolute inset-0 rounded-full pointer-events-none opacity-0;
+  background: color-mix(in srgb, var(--color-accent) 35%, transparent);
 }
 .reg-step-now .reg-step-dot {
   @apply text-accent-strong;
-  box-shadow: inset 0 0 0 2px var(--color-accent), 0 0 0 5px color-mix(in srgb, var(--color-accent) 16%, transparent);
-  transform: scale(1.08);
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+  /* Wait for the track to reach the dot, then pop. */
+  animation: reg-dot-pop .5s cubic-bezier(.2, 1.6, .4, 1) .28s both;
+}
+.reg-step-now .reg-step-dot::before {
+  animation: reg-halo 2.4s ease-out .6s infinite;
+}
+.reg-step-done .reg-step-dot {
+  @apply text-white;
+  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-strong));
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+.reg-step-done .reg-step-btn:not(:disabled):hover .reg-step-dot {
+  transform: scale(1.1);
+}
+.reg-step-done .reg-step-btn:not(:disabled):active .reg-step-dot {
+  transform: scale(.94);
+}
+
+/* The tick draws itself in. */
+.reg-check {
+  @apply w-4 h-4;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.reg-check path {
+  stroke-dasharray: 20;
+  stroke-dashoffset: 20;
+  animation: reg-draw .38s ease-out .12s forwards;
+}
+.reg-dot-enter-active { transition: transform .3s cubic-bezier(.2, 1.5, .4, 1), opacity .2s ease; }
+.reg-dot-leave-active { transition: transform .14s ease, opacity .14s ease; }
+.reg-dot-enter-from, .reg-dot-leave-to { transform: scale(.4); opacity: 0; }
+
+.reg-step-label {
+  @apply text-[12px] font-medium text-muted transition-colors duration-300;
 }
 .reg-step-now .reg-step-label {
   @apply text-ink font-semibold;
 }
-.reg-step-done .reg-step-dot {
-  @apply bg-accent text-white;
-  box-shadow: none;
+.reg-step-done .reg-step-label {
+  @apply text-accent-strong;
+}
+
+@keyframes reg-dot-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1.08); }
+}
+@keyframes reg-halo {
+  0% { transform: scale(1); opacity: .55; }
+  70%, 100% { transform: scale(1.75); opacity: 0; }
+}
+@keyframes reg-draw {
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reg-steps::after, .reg-step-dot { transition: none; }
+  .reg-step-now .reg-step-dot, .reg-step-now .reg-step-dot::before, .reg-check path { animation: none; }
+  .reg-step-now .reg-step-dot { transform: scale(1.08); }
+  .reg-check path { stroke-dashoffset: 0; }
 }
 
 /* ---------- Password strength ---------- */

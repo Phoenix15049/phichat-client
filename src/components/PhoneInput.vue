@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, useId } from 'vue'
 import { AsYouType, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min'
 import { COUNTRIES, type Country } from '../data/countries'
 import { ChevronDown, Search } from 'lucide-vue-next'
-import { intlLocale } from '../i18n'
-import { supportsFlagEmoji } from '../utils/emojiSupport'
+import { intlLocale, isRtl } from '../i18n'
+import EmojiText from '../features/emoji/EmojiText'
 import { toLatinDigits } from '../features/auth/digits'
 
 const props = defineProps<{
@@ -23,9 +23,10 @@ const selected = ref<Country>(COUNTRIES.find(c => c.iso2 === defaultIso) || COUN
 /** What the user sees: the national number formatted for the selected country. */
 const display = ref('')
 const searchInput = ref<HTMLInputElement | null>(null)
+const inputId = useId()
+/** The label follows the page (right in Persian), although the number itself reads left to right. */
+const labelDir = computed(() => (isRtl() ? 'rtl' : 'ltr'))
 
-/** Windows has no flag emoji (they show as two letters), so show the country code instead. */
-const showFlags = supportsFlagEmoji()
 
 const regionNames = (() => {
   try { return new (Intl as any).DisplayNames([intlLocale()], { type: 'region' }) } catch { return null }
@@ -131,35 +132,38 @@ function close() { open.value = false }
 
 <template>
   <div class="w-full">
-    <label v-if="label" class="mb-1 block text-sm text-muted">{{ label }}</label>
-
     <div class="relative">
-      <!-- shell: phone numbers always read left-to-right, even in an RTL layout -->
-      <div dir="ltr" class="phone-shell flex items-stretch h-[54px] rounded-2xl overflow-hidden transition">
+      <!-- shell: phone numbers always read left-to-right, even in an RTL layout. Its label sits on
+           the border (the country code is always there, so the field is never empty-looking). -->
+      <div dir="ltr" class="phone-shell relative flex items-stretch h-[54px]">
         <!-- country button (left) -->
         <button
           type="button"
-          class="ps-4 pe-3 flex items-center gap-1.5 border-e border-line hover:bg-ink/5 text-ink transition-colors disabled:opacity-50"
+          class="relative z-[1] my-1.5 ms-1.5 ps-2.5 pe-2.5 rounded-xl flex items-center gap-1.5 hover:bg-ink/5 text-ink transition-colors disabled:opacity-50"
           :disabled="disabled"
           :aria-label="countryName(selected)"
           @click="toggle"
         >
-          <span v-if="showFlags" class="text-lg emoji-font">{{ selected.flag }}</span>
-          <span v-else class="text-[11px] font-semibold text-muted">{{ selected.iso2 }}</span>
-          <span class="text-sm">+{{ selected.dial }}</span>
+          <span class="text-lg emoji-font"><EmojiText :text="selected.flag" /></span>
+          <span class="text-[15px] tabular-nums">+{{ selected.dial }}</span>
           <ChevronDown class="w-4 h-4 text-muted transition-transform" :class="open ? 'rotate-180' : ''" />
         </button>
+        <span class="relative z-[1] my-3.5 w-px bg-line" aria-hidden="true"></span>
 
         <!-- national number input -->
         <input
+          :id="inputId"
           :disabled="disabled"
           :value="display"
           inputmode="tel"
           autocomplete="tel-national"
-          :placeholder="$t('phone.placeholder')"
-          class="flex-1 min-w-0 px-3.5 bg-transparent outline-none text-[16px] text-ink tracking-wide placeholder:text-muted placeholder:tracking-normal"
+          class="relative z-[1] flex-1 min-w-0 px-3.5 py-0 bg-transparent outline-none text-[16px] text-ink tracking-wide caret-accent"
           @input="onInput"
         />
+        <label :for="inputId" class="phone-label" :dir="labelDir" :class="{ 'phone-label-rtl': labelDir === 'rtl' }">{{ label || $t('phone.placeholder') }}</label>
+        <fieldset class="phone-outline" :dir="labelDir" aria-hidden="true">
+          <legend><span>{{ label || $t('phone.placeholder') }}</span></legend>
+        </fieldset>
       </div>
 
       <!-- dropdown: fixed search header, scrolling list below it -->
@@ -190,8 +194,7 @@ function close() { open.value = false }
                 :class="c.iso2 === selected.iso2 ? 'bg-accent-soft' : ''"
                 @click="pick(c)"
               >
-                <span v-if="showFlags" class="text-lg emoji-font">{{ c.flag }}</span>
-                <span v-else class="w-7 text-[11px] font-semibold text-muted">{{ c.iso2 }}</span>
+                <span class="text-lg emoji-font"><EmojiText :text="c.flag" /></span>
                 <span class="flex-1 min-w-0 truncate text-ink">{{ countryName(c) }}</span>
                 <span class="text-muted text-sm" dir="ltr">+{{ c.dial }}</span>
               </button>
@@ -213,14 +216,72 @@ function close() { open.value = false }
 </template>
 
 <style scoped>
-/* Same field look as the sign-in inputs (AuthField). */
+/* Same field look as the sign-in inputs (AuthField): the fill on the shell, and an outline whose
+   legend opens a gap for the label (the outline paints no background, which would show in the gap). */
 .phone-shell {
+  border-radius: 1rem;
   background: color-mix(in srgb, var(--color-surface-2) 80%, transparent);
-  box-shadow: inset 0 0 0 1px var(--color-line);
+  transition: background-color .18s ease;
 }
 .phone-shell:focus-within {
   background: var(--color-surface);
-  box-shadow: inset 0 0 0 2px var(--color-accent), 0 0 0 4px color-mix(in srgb, var(--color-accent) 16%, transparent);
+}
+.phone-outline {
+  position: absolute;
+  inset: -6px 0 0;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid var(--color-line);
+  border-radius: 1rem;
+  pointer-events: none;
+  transition: border-color .18s ease, box-shadow .18s ease;
+}
+.phone-outline legend {
+  display: block;
+  float: unset;
+  width: auto;
+  height: 12px;
+  padding: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+.phone-outline legend span {
+  display: inline-block;
+  padding: 0 5px;
+  opacity: 0;
+}
+.phone-shell:hover .phone-outline {
+  border-color: color-mix(in srgb, var(--color-muted) 55%, transparent);
+}
+.phone-shell:focus-within .phone-outline {
+  border-width: 2px;
+  padding-inline: 8px;
+  border-color: var(--color-accent);
+  box-shadow: 0 6px 18px -10px color-mix(in srgb, var(--color-accent) 55%, transparent);
+}
+.phone-label {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 15px;
+  transform: translateY(-50%);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-muted);
+  pointer-events: none;
+  transition: color .18s ease;
+}
+.phone-label-rtl {
+  left: auto;
+  right: 15px;
+}
+.phone-shell:focus-within .phone-label {
+  color: var(--color-accent-strong);
 }
 
 /* dropdown animation */

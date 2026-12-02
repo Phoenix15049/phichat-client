@@ -53,6 +53,12 @@ defineProps<{
   width: 1.3em;
   height: 1.3em;
   margin-block: -.15em;
+  /* Latin digits stand on the baseline, higher than the box's middle: the tick rises to sit on the
+     same line as they do (measured: its ink was .11em low). Persian digits already match it. */
+  transform: translateY(-.11em);
+}
+[lang="fa"] .msg-meta-tick {
+  transform: none;
 }
 .msg-meta-icon {
   width: 1.1em;

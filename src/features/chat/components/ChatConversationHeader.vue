@@ -92,18 +92,18 @@
 
           <div class="min-w-0">
             <div class="peer-name truncate text-[15px] leading-5 font-semibold text-ink">
-              <bdi>{{ props.selectedLabel }}</bdi>
+              <bdi><EmojiText :text="props.selectedLabel" /></bdi>
             </div>
 
-            <div class="h-4 flex items-center text-[12.5px] leading-4">
-              <div v-if="props.isPeerTyping" class="flex items-center gap-1 text-accent">
-                <span class="typing-dot"></span>
-                <span class="typing-dot" style="animation-delay: 150ms"></span>
-                <span class="typing-dot" style="animation-delay: 300ms"></span>
-                <span class="ms-0.5">{{ $t('chat.typing') }}</span>
-              </div>
-              <div v-else-if="props.isPeerOnline" class="text-accent">{{ $t('chat.online') }}</div>
-              <div v-else class="text-muted truncate">{{ props.peerStatus }}</div>
+            <div class="status-stack h-4 text-[12.5px] leading-4">
+              <Transition name="status-swap">
+                <div v-if="props.isPeerTyping" key="typing" class="status-line text-accent">
+                  <span class="truncate">{{ props.typingLabel || $t('chat.typing') }}</span>
+                  <span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                </div>
+                <div v-else-if="props.isPeerOnline" key="online" class="status-line text-accent">{{ $t('chat.online') }}</div>
+                <div v-else key="status" class="status-line text-muted"><span class="truncate">{{ props.peerStatus }}</span></div>
+              </Transition>
             </div>
           </div>
         </button>
@@ -138,6 +138,7 @@
 
 <script setup lang="ts">
 import { colorFromString, initialsOf } from '../../../utils/avatar'
+import EmojiText from '../../emoji/EmojiText'
 import { ArrowLeft, Bell, BellOff, Bookmark, Copy, Forward, Search, Trash2, X } from 'lucide-vue-next'
 import type { ChatUser } from '../../../types/chat'
 
@@ -152,6 +153,8 @@ const props = defineProps<{
   showBack: boolean
   avatarUrl: string | null
   isPeerTyping: boolean
+  /** Who is typing, in a group ("Sara is typing"); the plain "typing" otherwise. */
+  typingLabel?: string
   isPeerOnline: boolean
   peerStatus: string
   isMuted?: boolean
@@ -200,14 +203,51 @@ const emit = defineEmits<{
   color: var(--color-accent-strong);
 }
 
-.typing-dot {
-  @apply inline-block w-1.5 h-1.5 rounded-full bg-current;
-  animation: typing 1s infinite ease-in-out;
+/* The status line under the name: online, typing or last seen, cross-fading into each other. */
+/* Both lines share one grid cell while they swap, so the width follows the wider one. */
+.status-stack {
+  @apply grid min-w-0;
+}
+.status-line {
+  @apply col-start-1 row-start-1 flex items-center min-w-0 whitespace-nowrap;
+}
+.status-swap-enter-active,
+.status-swap-leave-active {
+  transition: opacity .18s ease, transform .18s ease;
+}
+.status-swap-enter-from {
+  opacity: 0;
+  transform: translateY(3px);
+}
+.status-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-3px);
 }
 
-@keyframes typing {
-  0%, 60%, 100% { transform: translateY(0); opacity: .5; }
-  30% { transform: translateY(-3px); opacity: 1; }
+/* "typing" followed by three small dots on the baseline that light up in turn, sized from the
+   text so they never look heavier than it. */
+.typing-dots {
+  @apply inline-flex items-end shrink-0;
+  gap: .17em;
+  height: 1em;
+  /* The dots stand on the text's baseline, like the dots of "…". */
+  padding-bottom: .26em;
+  margin-inline-start: .22em;
+}
+.typing-dots i {
+  @apply block rounded-full bg-current;
+  width: .24em;
+  height: .24em;
+  animation: typing-wave 1.25s ease-in-out infinite;
+}
+.typing-dots i:nth-child(2) { animation-delay: .16s; }
+.typing-dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes typing-wave {
+  0%, 60%, 100% { opacity: .3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-.16em); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .typing-dots i { animation: none; opacity: .7; }
 }
 
 /* header (selection/non-selection) slide */

@@ -66,6 +66,7 @@
       :is-peer-typing="
         isPeerTyping
       "
+      :typing-label="typingLabel"
       :is-peer-online="
         selectedUser && !selectedUser.isGroup
           ? onlineIds.has(
@@ -733,7 +734,7 @@ const selectedLabel = computed(() => {
     || ('@' + su.username.replace(/^@/, ''))
 })
 
-const msgInput = ref<HTMLTextAreaElement|null>(null)
+const msgInput = ref<HTMLElement|null>(null)
 
 const {
   contextMenu,
@@ -768,6 +769,11 @@ const {
 
 
 
+
+/** In a group, who is typing; the header shows the plain "typing" in a private chat. */
+const typingLabel = computed(() =>
+  selectedUser.value?.isGroup && typingName.value ? t('groups.typingName', { name: typingName.value }) : ''
+)
 
 const peerStatus = computed(() => {
   const su = selectedUser.value
@@ -2093,7 +2099,7 @@ function setMessageMenuElement(element:HTMLElement|null){
 
 function setComposerMessageInput(
   element:
-    HTMLTextAreaElement | null
+    HTMLElement | null
 ) {
   msgInput.value = element
 }

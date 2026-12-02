@@ -7,12 +7,13 @@
       role="option"
       class="reaction-cell emoji-font"
       @click="emit('select', emoji)"
-    >{{ emoji }}</button>
+    ><EmojiText :text="emoji" /></button>
   </div>
 </template>
 
 <script setup lang="ts">
 import { usePreferencesStore } from '../../stores/preferences'
+import EmojiText from './EmojiText'
 
 /** The user's reaction list (Settings > Reactions), shown when "more" is opened on a message. */
 const emit = defineEmits<{ (e: 'select', emoji: string): void }>()
