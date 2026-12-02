@@ -1065,15 +1065,73 @@ const farFromBottom = ref(false)
 const newBelow = ref(0)
 const showJump = computed(() => farFromBottom.value || newBelow.value > 0)
 
+/**
+ * Until this time the user is scrolling up (wheel, touch, keys): nothing may pull the list back to
+ * the bottom, even while it is still only a few pixels away from it.
+ */
+let userScrollUpUntil = 0
+const USER_SCROLL_HOLD_MS = 450
+
+function userScrollingUp() {
+  return performance.now() < userScrollUpUntil
+}
+
+/** The user asked to go up: stop following the newest messages at once, before the list moves. */
+function holdUserScrollUp() {
+  userScrollUpUntil = performance.now() + USER_SCROLL_HOLD_MS
+  followBottom = false
+}
+
+/*
+ * Following is decided at the very bottom only. A wider margin (it used to be 80px) let the first
+ * small steps of a smooth wheel scroll count as "still at the bottom"; then a message coming into
+ * view at its real height (rows off screen are not laid out: content-visibility) grew the list and
+ * the follow pulled the chat back down, like a spring.
+ */
+const FOLLOW_DISTANCE = 4
+
 function trackScrollPosition(el: HTMLElement) {
-  if (el.scrollTop < lastScrollTop - 2) followBottom = false
+  if (el.scrollTop < lastScrollTop - 1 && !isNearBottom(el, FOLLOW_DISTANCE)) followBottom = false
   lastScrollTop = el.scrollTop
   farFromBottom.value = !isNearBottom(el, JUMP_DISTANCE)
 
-  if (isNearBottom(el, 80)) {
-    followBottom = true
-    if (newBelow.value) readNewBelow()
+  if (!userScrollingUp() && isNearBottom(el, FOLLOW_DISTANCE)) followBottom = true
+  // Close enough to have seen what arrived meanwhile.
+  if (newBelow.value && isNearBottom(el, 80)) readNewBelow()
+}
+
+function onUserWheel(event: WheelEvent) {
+  if (event.deltaY < 0) holdUserScrollUp()
+}
+
+let touchY: number | null = null
+function onUserTouchStart(event: TouchEvent) {
+  touchY = event.touches[0]?.clientY ?? null
+}
+function onUserTouchMove(event: TouchEvent) {
+  const y = event.touches[0]?.clientY
+  // The finger moves down: the list goes up.
+  if (touchY !== null && y !== undefined && y > touchY + 2) holdUserScrollUp()
+  if (y !== undefined) touchY = y
+}
+
+function onUserKey(event: KeyboardEvent) {
+  if (['PageUp', 'ArrowUp', 'Home'].includes(event.key)) holdUserScrollUp()
+}
+
+/** Wheel, touch and keys on the list say where the user is going before the list scrolls. */
+function listenForUserScroll(el: HTMLElement | null, previous: HTMLElement | null) {
+  if (previous) {
+    previous.removeEventListener('wheel', onUserWheel)
+    previous.removeEventListener('touchstart', onUserTouchStart)
+    previous.removeEventListener('touchmove', onUserTouchMove)
+    previous.removeEventListener('keydown', onUserKey)
   }
+  if (!el) return
+  el.addEventListener('wheel', onUserWheel, { passive: true })
+  el.addEventListener('touchstart', onUserTouchStart, { passive: true })
+  el.addEventListener('touchmove', onUserTouchMove, { passive: true })
+  el.addEventListener('keydown', onUserKey)
 }
 
 /** The user reached what arrived meanwhile: only now does it count as read. */
@@ -1107,6 +1165,7 @@ function resetJump() {
   farFromBottom.value = false
   followBottom = true
   lastScrollTop = 0
+  userScrollUpUntil = 0
 }
 
 function observeContentSize(el: HTMLElement | null) {
@@ -1117,7 +1176,7 @@ function observeContentSize(el: HTMLElement | null) {
   if (!el || !content || typeof ResizeObserver === 'undefined') return
 
   contentObserver = new ResizeObserver(() => {
-    if (!followBottom || isNearBottom(el, 2)) return
+    if (!followBottom || userScrollingUp() || isNearBottom(el, 2)) return
     const smooth = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
   })
@@ -2089,6 +2148,7 @@ watch(selectedCount, count => {
 
 
 function setMessageScrollElement(element:HTMLElement|null){
+  listenForUserScroll(element, scrollBox.value)
   scrollBox.value=element
   observeContentSize(element)
 }
@@ -2614,8 +2674,8 @@ function wireSignalR() {
     const cid = info.clientId ?? info.ClientId
     const m = cid ? messages.value.find(x => x.clientId === cid) : undefined
 
-    const el0 = scrollBox.value as HTMLElement | null
-    const stick = !!el0 && isNearBottom(el0)
+    // Only a list that follows the newest messages stays at the bottom; one scrolled up stays put.
+    const stick = followBottom && !userScrollingUp()
 
     if (!m) return
 
