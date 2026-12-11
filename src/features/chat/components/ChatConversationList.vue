@@ -63,11 +63,13 @@
             <div class="flex-1 min-w-0 font-semibold text-[15px] text-ink truncate">
               <Users v-if="conversation.isGroup" class="inline w-4 h-4 me-1 text-muted align-[-3px]" :aria-label="$t('groups.group')" />
               <bdi><EmojiText :text="nameOf(conversation)" /></bdi>
-              <BellOff
-                v-if="props.mutedIds?.has(conversation.peerId)"
-                class="inline w-3.5 h-3.5 ms-1 text-muted align-[-2px]"
-                :aria-label="$t('chat.muted')"
-              />
+              <Transition name="icon-pop">
+                <BellOff
+                  v-if="props.mutedIds?.has(conversation.peerId)"
+                  class="inline w-3.5 h-3.5 ms-1 text-muted align-[-2px]"
+                  :aria-label="$t('chat.muted')"
+                />
+              </Transition>
             </div>
             <div class="shrink-0 text-[12px]" :class="conversation.unreadCount > 0 ? 'text-accent' : 'text-muted'">
               {{ formatListTime(conversation.lastSentAt || null) }}

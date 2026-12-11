@@ -301,12 +301,20 @@
     </div>
   </div>
   <!-- Toast -->
-  <div
-    v-if="toast.show"
-    class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[80] bg-[#1f2a35]/95 text-white text-sm px-4 py-2 rounded-xl shadow-lg"
-  >
-    {{ toast.text }}
-  </div>
+  <Transition name="toast">
+    <div
+      v-if="toast.show"
+      role="status"
+      class="fixed bottom-20 left-1/2 -translate-x-1/2 z-[80] flex items-center gap-2 bg-[#1f2a35]/95 text-white text-sm ps-3 pe-4 py-2 rounded-xl shadow-lg backdrop-blur-md"
+    >
+      <span v-if="toast.done" :key="toast.id" class="w-5 h-5 grid place-items-center rounded-full bg-accent">
+        <svg viewBox="0 0 24 24" class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="draw-check" d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" />
+        </svg>
+      </span>
+      <span>{{ toast.text }}</span>
+    </div>
+  </Transition>
   <!-- Side Menu -->
   <SideMenu :open="menuOpen" :me="meProfile"
             @close="menuOpen=false"
@@ -315,11 +323,13 @@
   <!-- Profile Modal -->
   <ProfileModal :open="showProfile" :me="meProfile"
                 @close="showProfile=false"
-                @edit="openSettings()" />
+                @edit="openSettings('account')"
+                @saved="showProfile=false; goSavedMessages()"
+                @settings="openSettings" />
 
   <!-- Settings Modal: reuse SettingsView inside ModalSheet -->
   <ModalSheet wide :open="showSettings" @close="showSettings=false">
-    <SettingsView in-modal @close="showSettings=false"/>
+    <SettingsView in-modal :section="settingsSection" @close="showSettings=false"/>
   </ModalSheet>
 
     <!-- Contacts Modal -->
@@ -475,7 +485,7 @@ import SavedInfoModal from '../features/info/SavedInfoModal.vue'
 import type { InfoActions } from '../features/info/types'
 import SideMenu from '../components/SideMenu.vue'
 import ModalSheet from '../components/ModalSheet.vue'
-import ProfileModal from '../components/ProfileModal.vue'
+import ProfileModal, { type SettingsShortcut } from '../components/ProfileModal.vue'
 import PeerProfileModal from '../components/PeerProfileModal.vue'
 import MediaViewer from '../features/media/MediaViewer.vue'
 import type { MediaItem } from '../features/media/types'
@@ -678,10 +688,11 @@ const {
 
 
 
-const toast = reactive({ show: false, text: '' })
+const toast = reactive({ show: false, text: '', done: false, id: 0 })
 
 const menuOpen = ref(false)
 const showProfile = ref(false)
+const settingsSection = ref<SettingsShortcut | null>(null)
 const showSettings = ref(false)
 const showNewGroup = ref(false)
 const showGroupInfo = ref(false)
@@ -1549,7 +1560,7 @@ function onMenuAction(a: 'profile'|'contacts'|'saved'|'settings'|'newGroup') {
   } else if (a === 'profile') {
     showProfile.value = true
   } else if (a === 'settings') {
-    showSettings.value = true
+    openSettings()
   } else if (a === 'contacts') {
     showContacts.value = true
   } else if (a === 'saved') {
@@ -1557,8 +1568,9 @@ function onMenuAction(a: 'profile'|'contacts'|'saved'|'settings'|'newGroup') {
   }
 }
 
-function openSettings() {
+function openSettings(section: SettingsShortcut | null = null) {
   showProfile.value = false
+  settingsSection.value = section
   showSettings.value = true
 }
 
@@ -1578,10 +1590,16 @@ async function goSavedMessages() {
 }
 
 
+let toastTimer: number | null = null
+
 function showToast(message: string) {
   toast.text = message
+  // "Copied" gets a check that draws itself; a new toast restarts it.
+  toast.done = message === t('chat.copied')
+  toast.id++
   toast.show = true
-  setTimeout(() => { toast.show = false }, 1400)
+  if (toastTimer !== null) window.clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => { toast.show = false }, 1600)
 }
 
 const {

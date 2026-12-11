@@ -22,8 +22,10 @@
     <template v-else>
       <div class="flex gap-2">
         <button type="button" class="info-tile" :aria-pressed="muted" @click="emit('toggle-mute')">
-          <BellOff v-if="muted" class="w-5 h-5" /><Bell v-else class="w-5 h-5" />
-          <span>{{ muted ? $t('chat.unmute') : $t('chat.mute') }}</span>
+          <MuteBell :muted="muted" class="w-5 h-5" />
+          <span class="tile-roll">
+            <Transition name="roll"><span :key="String(muted)">{{ muted ? $t('chat.unmute') : $t('chat.mute') }}</span></Transition>
+          </span>
         </button>
         <button type="button" class="info-tile" @click="emit('search')">
           <Search class="w-5 h-5" /><span>{{ $t('info.search') }}</span>
@@ -41,13 +43,7 @@
           <div class="text-[14.5px] text-ink whitespace-pre-wrap break-words" dir="auto">{{ group.description }}</div>
           <div class="text-[12.5px] text-muted">{{ $t('groups.description') }}</div>
         </div>
-        <button v-if="inviteLink" type="button" class="info-row" @click="copyInvite">
-          <span class="flex-1 min-w-0">
-            <span class="block text-[14px] text-accent truncate"><bdi dir="ltr">{{ inviteLink }}</bdi></span>
-            <span class="block text-[12.5px] text-muted">{{ linkCopied ? $t('chat.copied') : $t('groups.inviteLink') }}</span>
-          </span>
-          <Copy class="w-[18px] h-[18px] text-muted" />
-        </button>
+        <InfoCopyRow v-if="inviteLink" :value="inviteLink" :label="$t('groups.inviteLink')" :icon="Copy" accent />
       </section>
 
       <SharedMediaSection :index="index" :actions="actions" @open="kind => { sharedKind = kind; go('shared') }" />
@@ -269,8 +265,17 @@
         <template v-if="inviteLink">
           <div class="rounded-2xl bg-surface-2/70 px-4 py-3 text-[14px] text-ink break-all select-all" dir="ltr">{{ inviteLink }}</div>
           <button type="button" class="btn-primary w-full gap-1.5" @click="copyInvite">
-            <Check v-if="linkCopied" class="w-4 h-4" /><Copy v-else class="w-4 h-4" />
-            <span>{{ linkCopied ? $t('chat.copied') : $t('groups.copyLink') }}</span>
+            <span class="relative w-4 h-4">
+              <Transition name="icon-pop">
+                <svg v-if="linkCopied" viewBox="0 0 24 24" class="absolute inset-0 w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path class="draw-check" d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" />
+                </svg>
+                <Copy v-else class="absolute inset-0 w-4 h-4" />
+              </Transition>
+            </span>
+            <span class="tile-roll !w-auto min-w-[6rem] h-5">
+              <Transition name="roll"><span :key="String(linkCopied)" class="!leading-5">{{ linkCopied ? $t('chat.copied') : $t('groups.copyLink') }}</span></Transition>
+            </span>
           </button>
           <div class="grid grid-cols-2 gap-2">
             <button type="button" class="btn-outline gap-1.5" :disabled="busy" @click="confirm = 'reset'"><RefreshCw class="w-4 h-4" /><span>{{ $t('groups.resetLink') }}</span></button>
@@ -365,9 +370,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
-  Bell, BellOff, Camera, Check, ChevronRight, Copy, Crown, KeyRound, Link2, Link2Off, Loader2, Lock, LogOut, Pencil,
+  Camera, ChevronRight, Copy, Crown, KeyRound, Link2, Link2Off, Loader2, Lock, LogOut, Pencil,
   RefreshCw, Search, Settings2, ShieldCheck, Timer, Trash2, UserPlus, Users, UserX
 } from 'lucide-vue-next'
+import MuteBell from '../../components/MuteBell.vue'
+import InfoCopyRow from '../info/InfoCopyRow.vue'
 import ConfirmDialog from '../../components/ConfirmDialog.vue'
 import type { ChatIndex, SharedKind } from '../chat/composables/useChatIndex'
 import { normalizeForSearch } from '../chat/composables/useMessageSearch'

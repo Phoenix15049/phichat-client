@@ -83,11 +83,13 @@ const props = defineProps<{
   icon?: Component | null
   pageKey?: string | null
   pageTitle?: string
+  /** What the placeholder color comes from, when that is not the name (your own profile, like the menu). */
+  colorKey?: string
 }>()
 
 const emit = defineEmits<{ (e: 'close' | 'back'): void }>()
 
-const tint = computed(() => colorFromString(props.name || 'x'))
+const tint = computed(() => colorFromString(props.colorKey || props.name || 'x'))
 
 const scroller = ref<HTMLElement | null>(null)
 const scrolled = ref(false)

@@ -128,8 +128,7 @@
           :aria-pressed="props.isMuted"
           @click.stop="emit('toggle-mute')"
         >
-          <BellOff v-if="props.isMuted" class="w-5 h-5" />
-          <Bell v-else class="w-5 h-5" />
+          <MuteBell :muted="props.isMuted" class="w-5 h-5" />
         </button>
       </div>
     </Transition>
@@ -139,7 +138,8 @@
 <script setup lang="ts">
 import { colorFromString, initialsOf } from '../../../utils/avatar'
 import EmojiText from '../../emoji/EmojiText'
-import { ArrowLeft, Bell, BellOff, Bookmark, Copy, Forward, Search, Trash2, X } from 'lucide-vue-next'
+import { ArrowLeft, Bookmark, Copy, Forward, Search, Trash2, X } from 'lucide-vue-next'
+import MuteBell from '../../../components/MuteBell.vue'
 import type { ChatUser } from '../../../types/chat'
 
 type HeaderUser = Pick<ChatUser, 'id' | 'username'>

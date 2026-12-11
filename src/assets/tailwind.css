@@ -167,6 +167,13 @@
 .info-tile span {
   @apply max-w-full truncate;
 }
+/* A tile caption that changes (Mute / Unmute) rolls from one word to the other. */
+.tile-roll {
+  @apply relative block w-full h-[18px] overflow-hidden;
+}
+.tile-roll > span {
+  @apply absolute inset-x-0 top-0 truncate text-center leading-[18px];
+}
 
 /* Floating menus: nearly solid, with just a hint of what is behind them. */
 .glass-panel {
@@ -413,3 +420,43 @@ img.emoji {
 /* Text that follows its own direction (mixed Persian / English). */
 .auto-dir { unicode-bidi: plaintext; }
 .text-start { text-align: start; }
+
+/*
+ * Small shared motions.
+ * roll: a line of text giving way to another (the old one rises out, the new one rises in).
+ * icon-pop: one icon turning into another in place. The two overlap, so their parent is
+ * position:relative and both are absolute (or a grid with both in one cell).
+ * draw-check: a check mark drawn by its stroke; give the path pathLength="1".
+ * toast: the little note at the bottom of the screen.
+ */
+.roll-enter-active, .roll-leave-active { transition: opacity .2s ease, transform .26s cubic-bezier(.2, .9, .3, 1); }
+.roll-enter-from { opacity: 0; transform: translateY(70%); }
+.roll-leave-to { opacity: 0; transform: translateY(-70%); }
+
+.icon-pop-enter-active { transition: opacity .18s ease, transform .34s cubic-bezier(.34, 1.56, .64, 1); }
+.icon-pop-leave-active { transition: opacity .12s ease, transform .16s ease; }
+.icon-pop-enter-from { opacity: 0; transform: scale(.4) rotate(-30deg); }
+.icon-pop-leave-to { opacity: 0; transform: scale(.5); }
+
+.draw-check {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw-check .36s cubic-bezier(.65, 0, .35, 1) .06s forwards;
+}
+@keyframes draw-check {
+  to { stroke-dashoffset: 0; }
+}
+
+.toast-enter-active { transition: opacity .2s ease, transform .36s cubic-bezier(.34, 1.4, .64, 1); }
+.toast-leave-active { transition: opacity .18s ease, transform .2s ease; }
+/* Centered with Tailwind's translate (its own property), so these transforms add to it. */
+.toast-enter-from { opacity: 0; transform: translateY(14px) scale(.9); }
+.toast-leave-to { opacity: 0; transform: translateY(6px) scale(.96); }
+
+@media (prefers-reduced-motion: reduce) {
+  .roll-enter-active, .roll-leave-active, .icon-pop-enter-active, .icon-pop-leave-active,
+  .toast-enter-active, .toast-leave-active { transition: opacity .15s ease; }
+  .roll-enter-from, .roll-leave-to, .icon-pop-enter-from, .icon-pop-leave-to,
+  .toast-enter-from, .toast-leave-to { transform: none; }
+  .draw-check { animation: none; stroke-dashoffset: 0; }
+}

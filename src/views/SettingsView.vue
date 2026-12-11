@@ -207,7 +207,11 @@ import { t } from '../i18n'
 
 type SectionKey = 'account' | 'appearance' | 'general' | 'reactions' | 'notifications' | 'privacy' | 'devices'
 
-withDefaults(defineProps<{ inModal?: boolean }>(), { inModal: false })
+const props = withDefaults(defineProps<{
+  inModal?: boolean
+  /** Opens straight at this section (from the profile's shortcuts). */
+  section?: SectionKey | null
+}>(), { inModal: false, section: null })
 const emit = defineEmits<{ (e: 'close'): void }>()
 
 const sections: Array<{ key: SectionKey; icon: typeof Palette; color: string }> = [
@@ -233,7 +237,7 @@ const onNarrowChange = (event: MediaQueryListEvent) => { narrow.value = event.ma
 narrowQuery.addEventListener('change', onNarrowChange)
 onBeforeUnmount(() => narrowQuery.removeEventListener('change', onNarrowChange))
 
-const active = ref<SectionKey | null>(narrow.value ? null : 'account')
+const active = ref<SectionKey | null>(props.section ?? (narrow.value ? null : 'account'))
 
 const displayName = ref('')
 const bio = ref('')

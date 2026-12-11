@@ -233,6 +233,12 @@ export default {
     deleteForEveryone: 'Delete for everyone'
   },
   profile: {
+    editShort: 'Edit',
+    changePhoto: 'Change photo',
+    addBio: 'Add a bio',
+    addBioHint: 'A few words about yourself',
+    noUsername: 'Set a username',
+    hint: 'Your name, photo, bio and username are visible to people you chat with. Who sees your last seen is set in Privacy and security.',
     unblock: 'Unblock',
     blockTitle: 'Block user',
     blockConfirm: 'Block {name}? They will no longer be able to message you, and neither of you will see the other online or their last seen time.',

@@ -2,31 +2,41 @@
   <ModalSheet :open="open" @close="emit('close')">
     <div class="flex flex-col h-[min(620px,88dvh)] p-4">
       <div class="flex items-center gap-1 mb-3">
-        <button v-if="step === 2" type="button" class="icon-btn" :aria-label="$t('common.back')" @click="step = 1">
-          <ArrowLeft class="w-5 h-5 rtl:rotate-180" />
-        </button>
-        <h2 class="flex-1 text-lg font-semibold text-ink">
-          {{ step === 1 ? $t('groups.addMembersTitle') : $t('groups.newGroup') }}
+        <Transition name="back-btn">
+          <button v-if="step === 2" type="button" class="icon-btn" :aria-label="$t('common.back')" @click="step = 1">
+            <ArrowLeft class="w-5 h-5 rtl:rotate-180" />
+          </button>
+        </Transition>
+        <h2 class="title-roll flex-1 text-lg font-semibold text-ink">
+          <Transition name="roll">
+            <span :key="step">{{ step === 1 ? $t('groups.addMembersTitle') : $t('groups.newGroup') }}</span>
+          </Transition>
         </h2>
         <button type="button" class="icon-btn" :aria-label="$t('common.close')" @click="emit('close')">
           <X class="w-5 h-5" />
         </button>
       </div>
 
-      <template v-if="step === 1">
+      <!-- The two steps slide sideways, the way the user moves through them. -->
+      <Transition :name="step === 2 ? 'step-next' : 'step-back'" mode="out-in">
+      <div v-if="step === 1" class="flex-1 min-h-0 flex flex-col">
         <MemberPicker v-model="memberIds" :people="people" class="flex-1 min-h-0" />
         <div class="pt-3 flex items-center justify-between gap-3 border-t border-line mt-2">
-          <span class="text-sm text-muted">{{ $t('groups.selectedCount', { n: memberIds.length }) }}</span>
+          <span class="count-roll text-sm text-muted">
+            <Transition name="roll">
+              <span :key="memberIds.length">{{ $t('groups.selectedCount', { n: memberIds.length }) }}</span>
+            </Transition>
+          </span>
           <button type="button" class="btn-primary gap-1.5" @click="step = 2">
             <span>{{ $t('common.next') }}</span>
             <ArrowRight class="w-4 h-4 rtl:rotate-180" />
           </button>
         </div>
-      </template>
+      </div>
 
       <form v-else class="flex-1 flex flex-col gap-4" @submit.prevent="create">
         <div class="flex items-center gap-3">
-          <span class="w-16 h-16 shrink-0 rounded-full grid place-items-center text-white" :style="{ backgroundColor: colorFromString(title || 'group') }">
+          <span class="w-16 h-16 shrink-0 rounded-full grid place-items-center text-white transition-colors duration-300" :style="{ backgroundColor: colorFromString(title || 'group') }">
             <Users class="w-7 h-7" />
           </span>
           <label class="flex-1 space-y-1.5">
@@ -58,6 +68,7 @@
           </button>
         </div>
       </form>
+      </Transition>
     </div>
   </ModalSheet>
 </template>
@@ -110,3 +121,32 @@ async function create() {
   }
 }
 </script>
+
+<style scoped>
+@reference "../../assets/tailwind.css";
+
+.title-roll, .count-roll {
+  @apply relative block overflow-hidden;
+}
+.title-roll { height: 1.75rem; }
+.count-roll { @apply flex-1 h-5; }
+.title-roll > span, .count-roll > span {
+  @apply absolute inset-x-0 top-0 truncate;
+}
+.count-roll > span { line-height: 1.25rem; }
+
+.back-btn-enter-active { transition: opacity .2s ease, transform .3s cubic-bezier(.34, 1.56, .64, 1), width .25s ease; }
+.back-btn-leave-active { transition: opacity .12s ease, transform .15s ease, width .2s ease; }
+.back-btn-enter-from, .back-btn-leave-to { opacity: 0; transform: scale(.5); width: 0; }
+
+.step-next-enter-active, .step-back-enter-active { transition: opacity .2s ease, transform .26s cubic-bezier(.2, .9, .3, 1); }
+.step-next-leave-active, .step-back-leave-active { transition: opacity .12s ease, transform .14s ease; }
+.step-next-enter-from, .step-back-leave-to { opacity: 0; transform: translateX(calc(24px * var(--dir))); }
+.step-next-leave-to, .step-back-enter-from { opacity: 0; transform: translateX(calc(-24px * var(--dir))); }
+
+@media (prefers-reduced-motion: reduce) {
+  .back-btn-enter-active, .back-btn-leave-active,
+  .step-next-enter-active, .step-back-enter-active, .step-next-leave-active, .step-back-leave-active { transition: opacity .12s ease; }
+  .step-next-enter-from, .step-back-leave-to, .step-next-leave-to, .step-back-enter-from { transform: none; }
+}
+</style>

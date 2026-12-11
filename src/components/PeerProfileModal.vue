@@ -15,8 +15,10 @@
         <MessageSquare class="w-5 h-5" /><span>{{ $t('profile.message') }}</span>
       </button>
       <button type="button" class="info-tile" :aria-pressed="muted" @click="$emit('toggle-mute', user!.id)">
-        <BellOff v-if="muted" class="w-5 h-5" /><Bell v-else class="w-5 h-5" />
-        <span>{{ muted ? $t('chat.unmute') : $t('chat.mute') }}</span>
+        <MuteBell :muted="muted" class="w-5 h-5" />
+        <span class="tile-roll">
+          <Transition name="roll"><span :key="String(muted)">{{ muted ? $t('chat.unmute') : $t('chat.mute') }}</span></Transition>
+        </span>
       </button>
       <button v-if="canSearch" type="button" class="info-tile" @click="$emit('search')">
         <Search class="w-5 h-5" /><span>{{ $t('info.search') }}</span>
@@ -27,24 +29,12 @@
     </div>
 
     <section v-if="user?.phoneNumber || user?.bio || user?.username" class="info-card">
-      <button v-if="user?.phoneNumber" type="button" class="info-row" @click="copy(user.phoneNumber, 'phone')">
-        <span class="flex-1 min-w-0">
-          <span class="block text-[14.5px] text-ink"><bdi dir="ltr">{{ user.phoneNumber }}</bdi></span>
-          <span class="block text-[12.5px] text-muted">{{ copied === 'phone' ? $t('chat.copied') : $t('info.mobile') }}</span>
-        </span>
-        <Phone class="w-[18px] h-[18px] text-muted" />
-      </button>
+      <InfoCopyRow v-if="user?.phoneNumber" :value="user.phoneNumber" :label="$t('info.mobile')" :icon="Phone" />
       <div v-if="user?.bio" class="px-4 py-2.5">
         <div class="text-[14.5px] text-ink whitespace-pre-wrap break-words" dir="auto">{{ user.bio }}</div>
         <div class="text-[12.5px] text-muted">{{ $t('info.bio') }}</div>
       </div>
-      <button v-if="user?.username" type="button" class="info-row" @click="copy('@' + user.username, 'username')">
-        <span class="flex-1 min-w-0">
-          <span class="block text-[14.5px] text-accent truncate"><bdi dir="ltr">@{{ user.username }}</bdi></span>
-          <span class="block text-[12.5px] text-muted">{{ copied === 'username' ? $t('chat.copied') : $t('info.username') }}</span>
-        </span>
-        <AtSign class="w-[18px] h-[18px] text-muted" />
-      </button>
+      <InfoCopyRow v-if="user?.username" :value="'@' + user.username" :label="$t('info.username')" :icon="AtSign" accent />
     </section>
 
     <SharedMediaSection :index="index" :actions="actions" @open="kind => { sharedKind = kind; page = 'shared' }" />
@@ -109,10 +99,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
-  AtSign, Ban, Bell, BellOff, ChevronRight, MessageSquare, Phone, Search, Share2, ShieldCheck, UserMinus, UserPlus, Users
+  AtSign, Ban, ChevronRight, MessageSquare, Phone, Search, Share2, ShieldCheck, UserMinus, UserPlus, Users
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import InfoSheet from '../features/info/InfoSheet.vue'
+import MuteBell from './MuteBell.vue'
+import InfoCopyRow from '../features/info/InfoCopyRow.vue'
 import SharedMediaPage from '../features/info/SharedMediaPage.vue'
 import SharedMediaSection from '../features/info/SharedMediaSection.vue'
 import type { InfoActions } from '../features/info/types'
@@ -147,7 +139,6 @@ const { t } = useI18n()
 const page = ref<'shared' | 'security' | 'common' | null>(null)
 const sharedKind = ref<SharedKind>('photos')
 const common = ref<CommonGroup[]>([])
-const copied = ref<string | null>(null)
 
 const name = computed(() => props.user?.displayName || '@' + (props.user?.username ?? ''))
 
@@ -175,14 +166,4 @@ watch(() => [props.open, props.user?.id], async () => {
   } catch {}
 })
 
-let copiedTimer: number | null = null
-
-async function copy(text: string, what: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    copied.value = what
-    if (copiedTimer !== null) window.clearTimeout(copiedTimer)
-    copiedTimer = window.setTimeout(() => { copied.value = null }, 1400)
-  } catch {}
-}
 </script>
