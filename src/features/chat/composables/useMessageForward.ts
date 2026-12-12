@@ -1,5 +1,6 @@
 import { t } from '../../../i18n'
 import {
+  computed,
   reactive,
   watch,
   type ComputedRef,
@@ -17,6 +18,7 @@ import type {
 } from '../../../types/chat'
 import type { Outbox } from './useOutbox'
 import type { SealAndSend } from '../attachments'
+import type { ForwardOptions } from '../components/ChatForwardPicker.vue'
 
 type SelectedUser =
   Pick<ChatUser, 'id' | 'username'> | null
@@ -49,7 +51,7 @@ type UseMessageForwardOptions = {
 
   closeMenu: () => void
   clearSelection: () => void
-  showToast: (text: string) => void
+  showToast: (text: string, done?: boolean) => void
 
   sealAndSend: SealAndSend
 
@@ -89,7 +91,8 @@ export function useMessageForward({
   appendOutgoingMessage,
   updateConversationAfterSend,
   openUserChat,
-  outbox
+  outbox,
+  myId
 }: UseMessageForwardOptions) {
   const forwardNames =
     reactive<Record<string, string>>({})
@@ -272,81 +275,65 @@ export function useMessageForward({
     return message.cipher === 'legacy' && !!message.fileUrl
   }
 
-  function forwardOf(source: UiMessage): ForwardOutgoingInput {
+  /** What the picker forwards, oldest first. */
+  const forwardSources = computed(() =>
+    (forwardPicker.mode === 'single'
+      ? (forwardPicker.src ? [forwardPicker.src] : [])
+      : [...forwardPicker.srcList]
+    ).sort((a, b) => (a.sentAt || '').localeCompare(b.sentAt || '')))
+
+  /** The message a forward points back to (a forward of a forward keeps the original). */
+  const originOf = (source: UiMessage) => source.forwardedFromMessageId || source.id || null
+
+  function forwardOf(source: UiMessage, options: ForwardOptions): ForwardOutgoingInput {
+    const text = options.hideCaptions && source.fileUrl ? '' : source.plainText
     return {
-      plainText: source.plainText,
+      plainText: text,
       fileUrl: source.fileUrl || null,
       file: source.file ?? null,
-      forwardedFromMessageId:
-        source.forwardedFromMessageId ||
-        source.id ||
-        null,
-      forwardedFromSenderId:
-        source.forwardedFromSenderId ||
-        source.senderId ||
-        null
+      forwardedFromMessageId: options.hideSender ? null : originOf(source),
+      forwardedFromSenderId: options.hideSender ? null : source.forwardedFromSenderId || source.senderId || null
     }
   }
 
   function sendForward(
     toPeerId: string,
     source: UiMessage,
+    options: ForwardOptions,
     clientId: string | null,
     album: AlbumMeta | null
   ) {
-    const input = forwardOf(source)
+    const input = forwardOf(source, options)
+    // Without the sender's name a text goes as a plain message; an attachment is still copied
+    // from the original on the server, which then does not point back to it.
+    const origin = !options.hideSender ? originOf(source) : source.fileUrl ? originOf(source) : null
 
     return outbox.send(clientId, () =>
       sealAndSend(
         toPeerId,
         {
-          text: source.plainText || '',
+          text: input.plainText || '',
           ...(source.file ? { file: source.file } : {}),
           ...(album ? { album } : {})
         },
-        body => sendMessage(
-          toPeerId,
-          body,
-          null,
-          clientId,
-          null,
-          input.forwardedFromMessageId
-        )
+        body => sendMessage(toPeerId, body, null, clientId, null, origin, options.hideSender && !!origin)
       )
     )
   }
 
-  async function doForward(
-    toPeerId: string
-  ) {
-    const mode = forwardPicker.mode
+  /** The comment typed in the picker goes first, as an ordinary message. */
+  async function sendComment(toPeerId: string, text: string, inOpenChat: boolean) {
+    const clientId = inOpenChat ? crypto.randomUUID() : null
+    if (clientId) await appendOutgoingMessage(toPeerId, { clientId, plainText: text, fileUrl: null })
+    await outbox.send(clientId, () => sealAndSend(toPeerId, { text }, body => sendMessage(toPeerId, body, null, clientId)))
+    return { plainText: text, fileUrl: null, sentAt: new Date().toISOString() }
+  }
 
-    const sources = (
-      mode === 'single'
-        ? (forwardPicker.src ? [forwardPicker.src] : [])
-        : [...forwardPicker.srcList]
-    )
-      .filter(canForward)
-      .sort(
-        (a, b) =>
-          (a.sentAt || '').localeCompare(
-            b.sentAt || ''
-          )
-      )
+  async function forwardTo(toPeerId: string, sources: UiMessage[], options: ForwardOptions) {
+    const sameChat = selectedUser.value?.id === toPeerId
 
-    forwardPicker.visible = false
-
-    if (!sources.length) {
-      showToast(t('e2ee.cannotForward'))
-      return
-    }
-
-    const sameChat =
-      selectedUser.value?.id ===
-      toPeerId
-
-    let lastOutgoing:
-      Pick<UiMessage, 'plainText' | 'fileUrl' | 'sentAt'> | null = null
+    let lastOutgoing: Pick<UiMessage, 'plainText' | 'fileUrl' | 'sentAt'> | null = null
+    if (options.comment) lastOutgoing = await sendComment(toPeerId, options.comment, sameChat)
 
     // Items of one album stay together in the new chat, under a new album id.
     const albumSizes = new Map<string, number>()
@@ -367,60 +354,55 @@ export function useMessageForward({
       return { id: entry.id, index: entry.next++, count }
     }
 
-    try {
-      for (const source of sources) {
-        const album = albumFor(source)
+    for (const source of sources) {
+      const album = albumFor(source)
+      const input = forwardOf(source, options)
 
-        // In the open chat the forward appears at once (with a retry button if it fails).
-        const clientId =
-          sameChat
-            ? crypto.randomUUID()
-            : null
+      // In the open chat the forward appears at once (with a retry button if it fails).
+      const clientId = sameChat ? crypto.randomUUID() : null
 
-        if (clientId) {
-          lastOutgoing =
-            await appendOutgoingMessage(
-              toPeerId,
-              {
-                clientId,
-                ...forwardOf(source),
-                album
-              }
-            )
-        } else {
-          lastOutgoing = {
-            plainText: source.plainText,
-            fileUrl: source.fileUrl || null,
-            sentAt: new Date().toISOString()
-          }
-        }
+      lastOutgoing = clientId
+        ? await appendOutgoingMessage(toPeerId, { clientId, ...input, album })
+        : { plainText: input.plainText, fileUrl: input.fileUrl, sentAt: new Date().toISOString() }
 
-        await sendForward(
-          toPeerId,
-          source,
-          clientId,
-          album
-        )
-      }
-
-      if (lastOutgoing) {
-        updateConversationAfterSend(
-          toPeerId,
-          lastOutgoing
-        )
-      }
-
-      if (mode === 'multi') {
-        clearSelection()
-        showToast(t('chat.sent'))
-      }
-    } catch (error) {
-      console.warn(
-        'forward failed',
-        error
-      )
-      onForwardError(error)
+      await sendForward(toPeerId, source, options, clientId, album)
     }
+
+    if (lastOutgoing) updateConversationAfterSend(toPeerId, lastOutgoing)
+  }
+
+  async function doForward(targets: string[], options: ForwardOptions) {
+    const mode = forwardPicker.mode
+    const sources = forwardSources.value.filter(canForward)
+
+    forwardPicker.visible = false
+
+    if (!sources.length) {
+      showToast(t('e2ee.cannotForward'))
+      return
+    }
+
+    // The open chat last: the others are sent while its new messages are shown.
+    const ordered = [...targets].sort((a, b) => Number(a === selectedUser.value?.id) - Number(b === selectedUser.value?.id))
+    let failed = false
+
+    for (const target of ordered) {
+      try {
+        await forwardTo(target, sources, options)
+      } catch (error) {
+        console.warn('forward failed', error)
+        failed = true
+        onForwardError(error)
+      }
+    }
+
+    if (mode === 'multi') clearSelection()
+    if (failed) return
+
+    const only = targets.length === 1 ? conversations.value.find(item => item.peerId === targets[0]) : null
+    showToast(only
+      ? t('forward.sentTo', { name: only.peerId === myId.value ? t('menu.savedMessages') : only.displayName || '@' + only.username })
+      : t('forward.sentToMany', { n: targets.length }), true)
   }
 
   watch(
@@ -449,6 +431,7 @@ export function useMessageForward({
 
   return {
     forwardPicker,
+    forwardSources,
     openForwardPicker,
     openForwardPickerMulti,
     openForwardPickerFor,

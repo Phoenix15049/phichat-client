@@ -285,6 +285,13 @@
           </div>
         </div>
       </TransitionGroup>
+
+      <div v-if="loadingNewer" class="sticky bottom-2 z-10 flex justify-center">
+        <div class="flex items-center gap-2 rounded-full bg-surface/90 backdrop-blur px-3 py-1 shadow-sm ring-1 ring-line">
+          <Loader2 class="h-4 w-4 animate-spin text-accent"/>
+          <span class="text-xs text-muted">{{ $t('common.loading') }}</span>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -523,6 +530,8 @@ const props=defineProps<{
   chatKey:string
   myId:string
   loadingOlder:boolean
+  /** Newer messages below the window are on their way (a chat opened part way up). */
+  loadingNewer?:boolean
   selectionMode:boolean
   chatActive:boolean
   contextMenu:ContextMenuState

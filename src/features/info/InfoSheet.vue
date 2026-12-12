@@ -10,9 +10,20 @@
 
           <div class="relative flex flex-col items-center pt-8 pb-3 px-5 text-center">
             <div class="relative">
-              <div class="hero-avatar" :style="!avatarUrl ? { backgroundColor: icon ? 'var(--color-accent)' : tint } : {}">
-                <img v-if="avatarUrl" :src="avatarUrl" class="w-full h-full object-cover" alt="" />
-                <component :is="icon" v-else-if="icon" class="w-11 h-11" />
+              <!-- A photo opens full screen, as in Telegram. -->
+              <button
+                v-if="avatarUrl"
+                ref="avatarEl"
+                type="button"
+                class="hero-avatar hero-avatar-photo"
+                :class="photoOpen ? 'invisible' : ''"
+                :aria-label="$t('info.openPhoto')"
+                @click="photoOpen = true"
+              >
+                <img :src="avatarUrl" class="w-full h-full object-cover" alt="" />
+              </button>
+              <div v-else class="hero-avatar" :style="{ backgroundColor: icon ? 'var(--color-accent)' : tint }">
+                <component :is="icon" v-if="icon" class="w-11 h-11" />
                 <template v-else><span v-ink-center>{{ initialsOf(name) }}</span></template>
               </div>
               <slot name="avatar" />
@@ -41,6 +52,8 @@
           </div>
         </div>
       </Transition>
+
+      <AvatarViewer :src="photoOpen ? avatarUrl ?? null : null" :origin="avatarEl" :name="name" @close="photoOpen = false" />
 
       <button type="button" class="close" :aria-label="$t('common.close')" @click="emit('close')">
         <X class="w-5 h-5" />
@@ -71,6 +84,7 @@
 import { computed, nextTick, ref, watch, type Component } from 'vue'
 import { ArrowLeft, X } from 'lucide-vue-next'
 import ModalSheet from '../../components/ModalSheet.vue'
+import AvatarViewer from '../../components/AvatarViewer.vue'
 import { colorFromString, initialsOf } from '../../utils/avatar'
 
 const props = defineProps<{
@@ -92,6 +106,8 @@ const emit = defineEmits<{ (e: 'close' | 'back'): void }>()
 const tint = computed(() => colorFromString(props.colorKey || props.name || 'x'))
 
 const scroller = ref<HTMLElement | null>(null)
+const avatarEl = ref<HTMLElement | null>(null)
+const photoOpen = ref(false)
 const scrolled = ref(false)
 
 function onScroll() {
@@ -99,6 +115,7 @@ function onScroll() {
 }
 
 watch(() => props.open, async open => {
+  photoOpen.value = false
   if (!open) return
   scrolled.value = false
   await nextTick()
@@ -125,6 +142,16 @@ watch(() => props.open, async open => {
 .hero-avatar {
   @apply w-[104px] h-[104px] rounded-[35%] overflow-hidden grid place-items-center text-white text-3xl font-semibold;
   box-shadow: 0 10px 28px rgb(0 0 0 / .25), 0 0 0 3px color-mix(in srgb, var(--color-surface) 70%, transparent);
+}
+.hero-avatar-photo {
+  @apply cursor-zoom-in;
+  transition: transform .25s cubic-bezier(.34, 1.56, .64, 1), box-shadow .25s ease;
+}
+.hero-avatar-photo:hover {
+  transform: scale(1.04);
+}
+.hero-avatar-photo:active {
+  transform: scale(.97);
 }
 .bar {
   @apply absolute top-0 inset-x-0 z-10 h-14 flex items-center gap-2.5 ps-4 pe-14 border-b border-line;

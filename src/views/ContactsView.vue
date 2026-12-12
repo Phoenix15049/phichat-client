@@ -29,8 +29,14 @@
     <div class="my-2 border-t border-line"></div>
 
     <!-- List -->
-    <TransitionGroup name="list-fade" tag="ul" class="max-h-[48vh] overflow-y-auto -mx-1 px-1">
-      <li v-for="c in filteredContacts" :key="c.contactId" class="row group">
+    <TransitionGroup name="contact" tag="ul" class="relative max-h-[48vh] overflow-y-auto -mx-1 px-1">
+      <li
+        v-for="c in filteredContacts"
+        :key="c.contactId"
+        :ref="el => { if (c.contactId === justAdded && el) (el as HTMLElement).scrollIntoView({ block: 'nearest', behavior: 'smooth' }) }"
+        class="row group"
+        :class="c.contactId === justAdded ? 'row-new' : ''"
+      >
         <button type="button" class="flex items-center gap-3 flex-1 min-w-0 text-start" @click="openChat(c)">
           <img v-if="c.avatarUrl" :src="c.avatarUrl" class="avatar object-cover" alt="" />
           <span v-else class="avatar text-white text-sm font-semibold" :style="{ backgroundColor: colorFromString(c.displayName || c.username) }">
@@ -90,9 +96,10 @@
 
       <!-- What the username leads to -->
       <div class="mt-3 min-h-[60px] flex items-center">
-        <div v-if="lookup.state === 'searching'" class="w-full flex justify-center text-muted"><Loader2 class="w-5 h-5 animate-spin" /></div>
+        <Transition name="lookup" mode="out-in">
+        <div v-if="lookup.state === 'searching'" key="searching" class="w-full flex justify-center text-muted"><Loader2 class="w-5 h-5 animate-spin" /></div>
 
-        <div v-else-if="lookup.state === 'found' && lookup.user" class="w-full flex items-center gap-3 rounded-xl bg-surface-2 p-2.5">
+        <div v-else-if="lookup.state === 'found' && lookup.user" :key="'found' + lookup.user.id" class="found w-full flex items-center gap-3 rounded-xl bg-surface-2 p-2.5">
           <img v-if="lookup.user.avatarUrl" :src="lookup.user.avatarUrl" class="avatar object-cover" alt="" />
           <span v-else class="avatar text-white text-sm font-semibold" :style="{ backgroundColor: colorFromString(lookup.user.displayName || lookup.user.username) }">
             <span v-ink-center>{{ initialsOf(lookup.user.displayName || lookup.user.username) }}</span>
@@ -103,19 +110,29 @@
               {{ blockedReason || '@' + lookup.user.username }}
             </span>
           </span>
-          <Check v-if="!blockedReason" class="w-5 h-5 text-accent shrink-0" />
+          <svg v-if="!blockedReason" viewBox="0 0 24 24" class="w-5 h-5 text-accent shrink-0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path class="draw-check" d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" />
+          </svg>
         </div>
 
-        <p v-else-if="lookup.state === 'missing'" class="w-full text-center text-[13px] text-danger">{{ $t('contacts.notFound') }}</p>
-        <p v-else class="w-full text-center text-[13px] text-muted">{{ $t('contacts.lookupHint') }}</p>
+        <p v-else-if="lookup.state === 'missing'" key="missing" class="missing w-full text-center text-[13px] text-danger">{{ $t('contacts.notFound') }}</p>
+        <p v-else key="idle" class="w-full text-center text-[13px] text-muted">{{ $t('contacts.lookupHint') }}</p>
+        </Transition>
       </div>
 
       <p v-if="addError" class="mt-1 text-[13px] text-danger text-center">{{ addError }}</p>
 
       <div class="mt-4 grid grid-cols-2 gap-2">
         <button type="button" class="btn-outline justify-center" @click="showAdd = false">{{ $t('common.cancel') }}</button>
-        <button class="btn-primary" :disabled="!canAdd || adding">
-          {{ adding ? $t('contacts.adding') : $t('common.add') }}
+        <button class="btn-primary gap-1.5" :class="addedOk ? 'is-done' : ''" :disabled="(!canAdd || adding) && !addedOk">
+          <Transition name="icon-pop" mode="out-in">
+            <svg v-if="addedOk" key="done" viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path class="draw-check" d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" />
+            </svg>
+            <Loader2 v-else-if="adding" key="busy" class="w-4 h-4 animate-spin" />
+            <UserPlus v-else key="add" class="w-4 h-4" />
+          </Transition>
+          <span>{{ addedOk ? $t('contacts.added') : adding ? $t('contacts.adding') : $t('common.add') }}</span>
         </button>
       </div>
     </form>
@@ -135,7 +152,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { ArrowDownAZ, AtSign, Check, Loader2, MessageSquare, Search, Trash2, UserPlus, UsersRound, X } from 'lucide-vue-next'
+import { ArrowDownAZ, AtSign, Loader2, MessageSquare, Search, Trash2, UserPlus, UsersRound, X } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import { colorFromString, initialsOf } from '../utils/avatar'
 import { addContact, getErrorMessage, getMyContacts, getUserByUsername, removeContact } from '../services/api'
@@ -226,6 +243,7 @@ watch(usernameToAdd, value => {
 
 onBeforeUnmount(() => {
   if (lookupTimer !== null) window.clearTimeout(lookupTimer)
+  if (justAddedTimer !== null) window.clearTimeout(justAddedTimer)
 })
 
 const blockedReason = computed(() => {
@@ -237,16 +255,28 @@ const blockedReason = computed(() => {
 
 const canAdd = computed(() => lookup.state === 'found' && !blockedReason.value)
 
+/** The contact just added: highlighted in the list for a moment. */
+const justAdded = ref<string | null>(null)
+const addedOk = ref(false)
+let justAddedTimer: number | null = null
+
 async function onAdd() {
   const user = lookup.user
-  if (!user || !canAdd.value) return
+  if (!user || !canAdd.value || addedOk.value) return
 
   adding.value = true
   addError.value = ''
   try {
     await addContact(user.id)
+    // The button turns into a check for a moment, then the new row arrives in the list.
+    addedOk.value = true
+    await new Promise(resolve => window.setTimeout(resolve, 550))
     showAdd.value = false
+    addedOk.value = false
     await load()
+    justAdded.value = user.id
+    if (justAddedTimer !== null) window.clearTimeout(justAddedTimer)
+    justAddedTimer = window.setTimeout(() => { justAdded.value = null }, 2200)
   } catch (error) {
     addError.value = getErrorMessage(error)
   } finally {
@@ -286,8 +316,39 @@ async function onRemove() {
   @apply w-10 h-10 shrink-0 rounded-[35%] grid place-items-center;
 }
 
-.list-fade-enter-from { opacity: 0; transform: translateY(4px); }
-.list-fade-leave-to { opacity: 0; transform: translateY(-4px); }
-.list-fade-enter-active,
-.list-fade-leave-active { transition: opacity .16s ease, transform .16s ease; }
+/* Rows come in from the side, leave the other way, and the rest close up behind them. */
+.contact-enter-active { transition: opacity .25s ease, transform .35s cubic-bezier(.34, 1.3, .64, 1); }
+.contact-leave-active { transition: opacity .2s ease, transform .25s ease; position: absolute; inset-inline: .25rem; }
+.contact-enter-from { opacity: 0; transform: translateX(calc(-18px * var(--dir))) scale(.97); }
+.contact-leave-to { opacity: 0; transform: translateX(calc(40px * var(--dir))); }
+.contact-move { transition: transform .3s cubic-bezier(.2, .9, .3, 1); }
+
+/* A wash of the accent color over the contact just added. */
+.row-new::after {
+  content: '';
+  @apply absolute inset-0 rounded-xl pointer-events-none;
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  animation: contact-new 2.2s ease-out forwards;
+}
+@keyframes contact-new {
+  0%, 35% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.lookup-enter-active { transition: opacity .18s ease, transform .3s cubic-bezier(.34, 1.4, .64, 1); }
+.lookup-leave-active { transition: opacity .1s ease; }
+.lookup-enter-from { opacity: 0; transform: translateY(6px) scale(.97); }
+.lookup-leave-to { opacity: 0; }
+.missing {
+  animation: auth-shake .42s cubic-bezier(.36, .07, .19, .97);
+}
+.is-done {
+  @apply bg-emerald-500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .contact-enter-active, .contact-leave-active, .contact-move, .lookup-enter-active { transition: opacity .12s ease; }
+  .contact-enter-from, .contact-leave-to, .lookup-enter-from { transform: none; }
+  .row-new::after, .missing { animation: none; }
+}
 </style>

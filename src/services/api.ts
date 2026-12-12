@@ -381,13 +381,20 @@ export async function getConversations() {
 }
 
 
+/**
+ * A page of a chat: the newest messages, those before `beforeId`, those after `afterId`, or a
+ * window around `aroundId` (to reopen a chat where it was left).
+ */
 export async function getConversationPaged(
   userId: string,
   beforeId?: string,
-  pageSize = 50
+  pageSize = 50,
+  anchor: { afterId?: string; aroundId?: string } = {}
 ): Promise<ConversationPage> {
-  const params: { pageSize: number; beforeId?: string } = { pageSize }
+  const params: { pageSize: number; beforeId?: string; afterId?: string; aroundId?: string } = { pageSize }
   if (beforeId) params.beforeId = beforeId
+  if (anchor.afterId) params.afterId = anchor.afterId
+  if (anchor.aroundId) params.aroundId = anchor.aroundId
 
   // `userId` is the chat id: the other user, or a group.
   const path = isGroupChat(userId) ? `/messages/group/${userId}/paged` : `/messages/with-paged/${userId}`
@@ -404,7 +411,10 @@ export async function getConversationPaged(
       first?.messageId ??
       first?.MessageId ??
       first?.id ??
-      null
+      null,
+    hasNewer: Boolean(data?.hasNewer ?? data?.HasNewer),
+    newestId: data?.newestId ?? data?.NewestId ?? null,
+    anchorMissing: Boolean(data?.anchorMissing ?? data?.AnchorMissing)
   }
 }
 
@@ -525,8 +535,12 @@ export async function fetchLinkPreview(url: string, signal?: AbortSignal): Promi
   return res.status === 204 || !res.data ? null : res.data
 }
 
-export async function uploadAvatar(formData: FormData): Promise<string> {
-  const res = await API.post('/users/avatar', formData)
+export async function uploadAvatar(formData: FormData, onProgress?: (percent: number) => void): Promise<string> {
+  const res = await API.post('/users/avatar', formData, {
+    onUploadProgress: event => {
+      if (onProgress && event.total) onProgress(Math.round((event.loaded / event.total) * 100))
+    }
+  })
   const url: string = res.data.url
   return toAbsoluteServerUrl(url)
 }
@@ -550,6 +564,8 @@ export type LastSeenVisibility = 'everyone' | 'contacts' | 'nobody'
 export type PrivacySettings = {
   lastSeen: LastSeenVisibility
   readReceipts: boolean
+  /** Who sees the profile photo; others get none (the initials show instead). */
+  profilePhoto?: LastSeenVisibility
 }
 
 export async function getPrivacySettings(): Promise<PrivacySettings> {

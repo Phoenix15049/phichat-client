@@ -11,26 +11,25 @@
     </div>
 
     <template v-else>
-      <div role="radiogroup" :aria-label="$t('settings.lastSeenTitle')" class="space-y-1">
-        <button
-          v-for="option in LEVELS"
-          :key="option"
-          type="button"
-          role="radio"
-          :aria-checked="settings.lastSeen === option"
-          class="w-full flex items-center gap-3 rounded-xl px-2 py-2 text-start hover:bg-surface-2 transition"
-          @click="save({ lastSeen: option })"
-        >
-          <span
-            class="w-5 h-5 shrink-0 rounded-full border-2 grid place-items-center transition"
-            :class="settings.lastSeen === option ? 'border-accent' : 'border-line'"
-          >
-            <span v-if="settings.lastSeen === option" class="w-2.5 h-2.5 rounded-full bg-accent"></span>
-          </span>
-          <span class="text-sm text-ink">{{ $t(`settings.lastSeen.${option}`) }}</span>
-        </button>
-      </div>
+      <PrivacyLevelPicker
+        :model-value="settings.lastSeen"
+        :label="$t('settings.lastSeenTitle')"
+        @update:model-value="save({ lastSeen: $event })"
+      />
       <p class="text-xs text-muted">{{ $t('settings.lastSeenHint') }}</p>
+
+      <div class="border-t border-line pt-4 space-y-3">
+        <div class="flex items-center gap-2 text-ink font-medium">
+          <ImageIcon class="w-4 h-4 text-accent" />
+          <span>{{ $t('settings.profilePhotoTitle') }}</span>
+        </div>
+        <PrivacyLevelPicker
+          :model-value="settings.profilePhoto ?? 'everyone'"
+          :label="$t('settings.profilePhotoTitle')"
+          @update:model-value="save({ profilePhoto: $event })"
+        />
+        <p class="text-xs text-muted">{{ $t('settings.profilePhotoHint') }}</p>
+      </div>
 
       <div class="border-t border-line pt-4">
         <SettingToggle
@@ -48,17 +47,15 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { Eye, Loader2 } from 'lucide-vue-next'
+import { Eye, Image as ImageIcon, Loader2 } from 'lucide-vue-next'
 import {
   getErrorMessage,
   getPrivacySettings,
   updatePrivacySettings,
-  type LastSeenVisibility,
   type PrivacySettings
 } from '../../services/api'
 import SettingToggle from './SettingToggle.vue'
-
-const LEVELS: LastSeenVisibility[] = ['everyone', 'contacts', 'nobody']
+import PrivacyLevelPicker from './PrivacyLevelPicker.vue'
 
 const settings = ref<PrivacySettings | null>(null)
 const loadError = ref<string | null>(null)
@@ -77,7 +74,7 @@ async function save(patch: Partial<PrivacySettings>) {
   if (!settings.value) return
   const previous = settings.value
   const next = { ...previous, ...patch }
-  if (next.lastSeen === previous.lastSeen && next.readReceipts === previous.readReceipts) return
+  if (next.lastSeen === previous.lastSeen && next.readReceipts === previous.readReceipts && next.profilePhoto === previous.profilePhoto) return
 
   settings.value = next
   saveError.value = null

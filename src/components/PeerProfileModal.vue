@@ -53,13 +53,31 @@
     </section>
 
     <section class="info-card">
-      <button v-if="isContact" type="button" class="info-row" @click="$emit('remove-contact', user!.id)">
-        <span class="info-chip bg-ink/10 text-muted"><UserMinus class="w-[18px] h-[18px]" /></span>
-        <span class="text-[14.5px] text-ink">{{ $t('profile.removeContact') }}</span>
-      </button>
-      <button v-else type="button" class="info-row" @click="$emit('add-contact', user!.id)">
-        <span class="info-chip bg-ink/10 text-muted"><UserPlus class="w-[18px] h-[18px]" /></span>
-        <span class="text-[14.5px] text-ink">{{ $t('profile.addContact') }}</span>
+      <!-- Adding or removing turns the row into the other one, with a short "done" moment between. -->
+      <button
+        type="button"
+        class="info-row contact-row"
+        :class="contactFlash ? 'is-flashing' : ''"
+        :disabled="contactBusy"
+        @click="toggleContact"
+      >
+        <span class="info-chip relative" :class="isContact ? 'bg-ink/10 text-muted' : 'bg-accent/15 text-accent'">
+          <Transition name="icon-pop">
+            <Loader2 v-if="contactBusy" key="busy" class="absolute w-[18px] h-[18px] animate-spin" />
+            <svg v-else-if="contactFlash" key="done" viewBox="0 0 24 24" class="absolute w-[18px] h-[18px]" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path class="draw-check" d="M5 12.5l4.5 4.5L19 7.5" pathLength="1" />
+            </svg>
+            <UserMinus v-else-if="isContact" key="remove" class="absolute w-[18px] h-[18px]" />
+            <UserPlus v-else key="add" class="absolute w-[18px] h-[18px]" />
+          </Transition>
+        </span>
+        <span class="tile-roll !h-[21px] flex-1">
+          <Transition name="roll">
+            <span :key="String(isContact)" class="!text-start !leading-[21px] text-[14.5px]" :class="isContact ? 'text-ink' : 'text-accent'">
+              {{ isContact ? $t('profile.removeContact') : $t('profile.addContact') }}
+            </span>
+          </Transition>
+        </span>
       </button>
       <button v-if="isBlocked" type="button" class="info-row" @click="$emit('unblock', user!.id)">
         <span class="info-chip bg-ink/10 text-muted"><Ban class="w-[18px] h-[18px]" /></span>
@@ -99,7 +117,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import {
-  AtSign, Ban, ChevronRight, MessageSquare, Phone, Search, Share2, ShieldCheck, UserMinus, UserPlus, Users
+  AtSign, Ban, ChevronRight, Loader2, MessageSquare, Phone, Search, Share2, ShieldCheck, UserMinus, UserPlus, Users
 } from 'lucide-vue-next'
 import { useI18n } from 'vue-i18n'
 import InfoSheet from '../features/info/InfoSheet.vue'
@@ -128,7 +146,7 @@ const props = defineProps<{
   actions: InfoActions
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'close' | 'search'): void
   (e: 'send-message' | 'add-contact' | 'remove-contact' | 'block' | 'unblock' | 'toggle-mute' | 'open-group', id: string): void
   (e: 'share-contact', user: ChatUser): void
@@ -154,7 +172,34 @@ const pageTitle = computed(() => {
   return t('info.commonGroupsTitle')
 })
 
+// ---------- contact ----------
+
+const contactBusy = ref(false)
+const contactFlash = ref(false)
+let flashTimer: number | null = null
+
+function toggleContact() {
+  if (!props.user || contactBusy.value) return
+  contactBusy.value = true
+  emit(props.isContact ? 'remove-contact' : 'add-contact', props.user.id)
+}
+
+// The parent answers by changing `isContact` (or not, when it failed: then the spinner stops after a while).
+watch(() => props.isContact, (now, was) => {
+  if (now === was) return
+  contactBusy.value = false
+  contactFlash.value = true
+  if (flashTimer !== null) window.clearTimeout(flashTimer)
+  flashTimer = window.setTimeout(() => { contactFlash.value = false }, 900)
+})
+
+watch(contactBusy, busy => {
+  if (busy) window.setTimeout(() => { contactBusy.value = false }, 8000)
+})
+
 watch(() => [props.open, props.user?.id], async () => {
+  contactBusy.value = false
+  contactFlash.value = false
   page.value = null
   common.value = []
   const id = props.user?.id
@@ -167,3 +212,26 @@ watch(() => [props.open, props.user?.id], async () => {
 })
 
 </script>
+
+<style scoped>
+@reference "../assets/tailwind.css";
+
+.contact-row {
+  @apply relative overflow-hidden;
+}
+.contact-row::after {
+  content: '';
+  @apply absolute inset-0 pointer-events-none opacity-0;
+  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
+}
+.contact-row.is-flashing::after {
+  animation: contact-flash .9s ease-out;
+}
+@keyframes contact-flash {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .contact-row.is-flashing::after { animation: none; }
+}
+</style>

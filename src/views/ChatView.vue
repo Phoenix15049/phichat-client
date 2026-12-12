@@ -131,9 +131,10 @@
 
       <ChatMessageList
         :messages="messages"
-        :chat-key="selectedUser?.id ?? ''"
+        :chat-key="(selectedUser?.id ?? '') + ':' + windowKey"
         :my-id="myId"
         :loading-older="loadingOlder"
+        :loading-newer="loadingNewer"
         :selection-mode="selectionMode"
         :chat-active="!!selectedUser"
         :context-menu="contextMenu"
@@ -281,12 +282,12 @@
 
     <ChatForwardPicker
       :open="forwardPicker.visible"
-      :mode="forwardPicker.mode"
-      :count="forwardPicker.srcList.length"
+      :sources="forwardSources"
       :conversations="conversations"
       :my-id="myId"
+      :sender-label="forwardSenderLabel"
       @close="forwardPicker.visible=false"
-      @select="doForward"
+      @send="doForward"
     />
 
     <ChatDeleteConfirmDialog
@@ -328,8 +329,8 @@
                 @settings="openSettings" />
 
   <!-- Settings Modal: reuse SettingsView inside ModalSheet -->
-  <ModalSheet wide :open="showSettings" @close="showSettings=false">
-    <SettingsView in-modal :section="settingsSection" @close="showSettings=false"/>
+  <ModalSheet wide :open="showSettings" @close="closeSettings">
+    <SettingsView ref="settingsView" in-modal :section="settingsSection" @close="showSettings=false"/>
   </ModalSheet>
 
     <!-- Contacts Modal -->
@@ -573,6 +574,7 @@ import { useMessageFiles } from '../features/chat/composables/useMessageFiles'
 import { useMessageMedia } from '../features/chat/composables/useMessageMedia'
 import { useMessageEditor } from '../features/chat/composables/useMessageEditor'
 import { useChatIndex } from '../features/chat/composables/useChatIndex'
+import { useChatPositions } from '../features/chat/composables/useChatPositions'
 
 const showContacts = ref(false)
 
@@ -649,6 +651,15 @@ const loadingConversation = ref(false)
 const loadingOlder = ref(false)
 const hasMore = ref(true)
 const oldestId = ref<string | null>(null)
+/**
+ * The loaded messages stop short of the newest ones: the chat was opened where it was left, or at
+ * an older message. Newer pages load as the user scrolls down; new messages are not added below.
+ */
+const hasNewer = ref(false)
+const newestId = ref<string | null>(null)
+const loadingNewer = ref(false)
+/** Changes when the shown messages are replaced by another part of the chat, so the old rows are not animated out. */
+const windowKey = ref(0)
 let chatSessionId = 0
 
 const conversations = ref<UiConversation[]>([])
@@ -849,6 +860,7 @@ function resetState() {
   loadingOlder.value = false
   hasMore.value = true
   oldestId.value = null
+  resetNewer()
 
   clearPeerTyping()
 
@@ -857,12 +869,6 @@ function resetState() {
   cancelFileSend()
   cancelMediaSend()
   outbox.reset()
-}
-
-function scrollToEndSmooth() {
-  const el = scrollBox.value
-  if (!el) return
-  el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
 }
 
 type OutgoingMessageInput = {
@@ -919,6 +925,12 @@ async function appendOutgoingMessage(
     return message
   }
 
+  // Sent while reading older history: the chat goes down to the newest messages, where it belongs.
+  if (hasNewer.value) {
+    await showLatest()
+    if (selectedUser.value?.id !== peerId) return message
+  }
+
   messages.value.push(message)
 
   if (message.forwardedFromSenderId) {
@@ -944,7 +956,7 @@ async function appendOutgoingMessage(
 
 function onConvDblClick(conv: UiConversation) {
   if (selectedUser.value?.id === conv.peerId) {
-    scrollToEndSmooth()
+    jumpToBottom()
     return
   }
 
@@ -1052,7 +1064,7 @@ async function onViewerGoTo(item: MediaItem) {
   closeInfo()
   if (item.chat.id && selectedUser.value?.id !== item.chat.id) await openChat(item.chat, { resetStack: true })
   await nextTick()
-  if (item.message.id) await jumpToReplied(item.message.id, 60)
+  if (item.message.id) await jumpToReplied(item.message.id)
 }
 
 
@@ -1104,11 +1116,12 @@ const FOLLOW_DISTANCE = 4
 function trackScrollPosition(el: HTMLElement) {
   if (el.scrollTop < lastScrollTop - 1 && !isNearBottom(el, FOLLOW_DISTANCE)) followBottom = false
   lastScrollTop = el.scrollTop
-  farFromBottom.value = !isNearBottom(el, JUMP_DISTANCE)
+  // With newer messages not loaded yet, the bottom of the list is not the end of the chat.
+  farFromBottom.value = hasNewer.value || !isNearBottom(el, JUMP_DISTANCE)
 
-  if (!userScrollingUp() && isNearBottom(el, FOLLOW_DISTANCE)) followBottom = true
+  if (!hasNewer.value && !userScrollingUp() && isNearBottom(el, FOLLOW_DISTANCE)) followBottom = true
   // Close enough to have seen what arrived meanwhile.
-  if (newBelow.value && isNearBottom(el, 80)) readNewBelow()
+  if (newBelow.value && !hasNewer.value && isNearBottom(el, 80)) readNewBelow()
 }
 
 function onUserWheel(event: WheelEvent) {
@@ -1166,6 +1179,12 @@ function jumpToBottom() {
   const el = scrollBox.value
   if (!el) return
 
+  // The newest messages are not loaded: they replace the window, shown at once at the bottom.
+  if (hasNewer.value) {
+    void showLatest()
+    return
+  }
+
   followBottom = true
   const smooth = isNearBottom(el, 2500) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
   el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
@@ -1192,6 +1211,84 @@ function observeContentSize(el: HTMLElement | null) {
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' })
   })
   contentObserver.observe(content)
+}
+
+// ---------------- Where the user left each chat ----------------
+
+const positions = useChatPositions(() => myId.value)
+
+function resetNewer() {
+  hasNewer.value = false
+  newestId.value = null
+  loadingNewer.value = false
+}
+
+/** The message at the top edge of the list (the first one whose bottom is below it), and where it sits. */
+function topVisibleMessage(el: HTMLElement): { messageId: string; offset: number } | null {
+  const rows: Array<{ id: string; el: HTMLElement }> = []
+  for (const message of messages.value) {
+    const row = message.id ? messageEls.get(message.id) : undefined
+    if (message.id && row?.isConnected) rows.push({ id: message.id, el: row })
+  }
+  if (!rows.length) return null
+
+  const top = el.getBoundingClientRect().top
+  let low = 0
+  let high = rows.length - 1
+  while (low < high) {
+    const middle = (low + high) >> 1
+    if (rows[middle].el.getBoundingClientRect().bottom <= top) low = middle + 1
+    else high = middle
+  }
+  return { messageId: rows[low].id, offset: rows[low].el.getBoundingClientRect().top - top }
+}
+
+/**
+ * Saves where the open chat is being read, or forgets it when the user is at the newest messages
+ * (the chat then opens at the bottom again, like Telegram).
+ */
+function rememberPosition() {
+  const chat = selectedUser.value
+  const el = scrollBox.value
+  if (!chat || !el || loadingConversation.value || !messages.value.length) return
+
+  if (!hasNewer.value && isNearBottom(el, 40)) {
+    positions.forget(chat.id)
+    return
+  }
+
+  const top = topVisibleMessage(el)
+  if (top) positions.set(chat.id, top)
+}
+
+let rememberTimer: number | null = null
+
+/** While scrolling, saved a moment after it stops: a reload or a closed tab keeps the place too. */
+function rememberPositionSoon() {
+  if (rememberTimer !== null) window.clearTimeout(rememberTimer)
+  rememberTimer = window.setTimeout(() => {
+    rememberTimer = null
+    rememberPosition()
+  }, 350)
+}
+
+/** Puts `messageId` at `offset` pixels from the top of the list. Returns false when it is not loaded. */
+function placeMessage(messageId: string, offset: number) {
+  const el = scrollBox.value
+  const row = messageEls.get(messageId)
+  if (!el || !row) return false
+  el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - offset
+  lastScrollTop = el.scrollTop
+  return true
+}
+
+/**
+ * Once the newest messages are loaded below the window, the chat is whole again at the bottom:
+ * what arrives is added there as usual.
+ */
+function applyNewerState(page: { hasNewer: boolean; newestId: string | null }) {
+  hasNewer.value = page.hasNewer
+  newestId.value = page.hasNewer ? page.newestId : null
 }
 
 async function openPeerProfile() {
@@ -1250,7 +1347,7 @@ async function goToMessageFromInfo(message: UiMessage) {
   if (!chat) return
   if (selectedUser.value?.id !== chat.id) await openChat(chat, { resetStack: true })
   await nextTick()
-  if (message.id) await jumpToReplied(message.id, 60)
+  if (message.id) await jumpToReplied(message.id)
 }
 
 async function toggleMuteOf(id: string) {
@@ -1294,14 +1391,29 @@ const isPeerInContacts = computed(() => {
     myContacts.value.some(c => c.username === username)
 })
 
+function profileName() {
+  const user = peerProfile.value
+  return user?.displayName || '@' + (user?.username ?? '')
+}
+
 async function onPeerAddContact(id: string) {
-  await addContact(id)
-  myContacts.value = await getMyContacts()
+  try {
+    await addContact(id)
+    myContacts.value = await getMyContacts()
+    showToast(t('contacts.addedTo', { name: profileName() }), true)
+  } catch (error) {
+    showSendError(error)
+  }
 }
 
 async function onPeerRemoveContact(id: string) {
-  await removeContact(id)
-  myContacts.value = await getMyContacts()
+  try {
+    await removeContact(id)
+    myContacts.value = await getMyContacts()
+    showToast(t('contacts.removedFrom', { name: profileName() }), true)
+  } catch (error) {
+    showSendError(error)
+  }
 }
 
 async function onPeerSendMessage(id: string) {
@@ -1410,9 +1522,11 @@ async function openChat(user: ChatTarget, options: OpenChatOptions = {}) {
     }
   }
 
-  if (selectedUser.value?.id !== target.id) {
+  const alreadyOpen = selectedUser.value?.id === target.id
+
+  if (!alreadyOpen) {
     await handleUserSelect(target)
-  } else if (selectedUser.value.username !== target.username) {
+  } else if (selectedUser.value!.username !== target.username) {
     selectedUser.value = target
   }
 
@@ -1420,13 +1534,15 @@ async function openChat(user: ChatTarget, options: OpenChatOptions = {}) {
     await replaceChatRoute(target)
   }
 
-  if (options.scrollToEnd) {
+  // Choosing the open chat again goes down to its newest messages; another chat opens where it was left.
+  if (options.scrollToEnd && alreadyOpen) {
     await nextTick()
-    scrollToEndSmooth()
+    jumpToBottom()
   }
 }
 
 async function closeChat(syncRoute = true) {
+  rememberPosition()
   chatSessionId++
   resetJump()
   if (!viewerFloating.value) viewer.value = null
@@ -1438,6 +1554,7 @@ async function closeChat(syncRoute = true) {
   loadingOlder.value = false
   hasMore.value = true
   oldestId.value = null
+  resetNewer()
 
   text.value = ''
   clearPeerTyping()
@@ -1568,6 +1685,14 @@ function onMenuAction(a: 'profile'|'contacts'|'saved'|'settings'|'newGroup') {
   }
 }
 
+const settingsView = ref<InstanceType<typeof SettingsView> | null>(null)
+
+/** Escape or a click outside: the settings may first ask about unsaved account changes. */
+function closeSettings() {
+  if (settingsView.value && !settingsView.value.requestClose()) return
+  showSettings.value = false
+}
+
 function openSettings(section: SettingsShortcut | null = null) {
   showProfile.value = false
   settingsSection.value = section
@@ -1592,10 +1717,10 @@ async function goSavedMessages() {
 
 let toastTimer: number | null = null
 
-function showToast(message: string) {
+/** `done` adds a check that draws itself ("Copied", "Forwarded to …"); a new toast restarts it. */
+function showToast(message: string, done = message === t('chat.copied')) {
   toast.text = message
-  // "Copied" gets a check that draws itself; a new toast restarts it.
-  toast.done = message === t('chat.copied')
+  toast.done = done
   toast.id++
   toast.show = true
   if (toastTimer !== null) window.clearTimeout(toastTimer)
@@ -1671,6 +1796,7 @@ const {
 
 const {
   forwardPicker,
+  forwardSources,
   openForwardPicker,
   openForwardPickerMulti,
   openForwardPickerFor,
@@ -1704,6 +1830,13 @@ const {
 
   outbox
 })
+
+/** Who wrote a message being forwarded: "You" for your own, the original author for a forward. */
+function forwardSenderLabel(message: UiMessage) {
+  const author = message.forwardedFromSenderId || message.senderId
+  if (author === myId.value) return t('groups.you')
+  return resolveForwardLabel(author)
+}
 
 const {
   fileInput,
@@ -1788,14 +1921,14 @@ const search = useMessageSearch({
   messages,
   hasMore,
   loadOlderMessages,
-  jumpTo: id => jumpToReplied(id, 60)
+  jumpTo: id => jumpToReplied(id)
 })
 
 const pins = usePinnedMessages({
   selectedUser,
   myId,
   openMessage,
-  jumpTo: id => jumpToReplied(id, 60),
+  jumpTo: id => jumpToReplied(id),
   onError: showSendError
 })
 
@@ -2057,7 +2190,7 @@ watch(
 async function goToTrack(track: AudioTrack) {
   if (selectedUser.value?.id !== track.chat.id) await openChat(track.chat, { resetStack: true })
   await nextTick()
-  if (track.message.id) await jumpToReplied(track.message.id, 60)
+  if (track.message.id) await jumpToReplied(track.message.id)
 }
 
 async function onSelectTrack(track: AudioTrack) {
@@ -2211,6 +2344,7 @@ function onWindowResize() {
 
 function registerPageListeners() {
   document.addEventListener('visibilitychange', onVisibilityChange)
+  window.addEventListener('pagehide', rememberPosition)
   window.addEventListener('online', onBackOnline)
   window.addEventListener('keydown', onKeydown)
   window.addEventListener('keydown', onKeydownSelection)
@@ -2220,6 +2354,7 @@ function registerPageListeners() {
 
 function unregisterPageListeners() {
   document.removeEventListener('visibilitychange', onVisibilityChange)
+  window.removeEventListener('pagehide', rememberPosition)
   window.removeEventListener('online', onBackOnline)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('keydown', onKeydownSelection)
@@ -2246,25 +2381,181 @@ function flashMessage(el: HTMLElement) {
   line.addEventListener('animationend', () => line.classList.remove('msg-flash'), { once: true })
 }
 
-async function jumpToReplied(replyId: string, maxPages = 5) {
+/**
+ * Goes to a message: scrolled to when it is loaded, otherwise the messages around it are loaded in
+ * place of what is shown (however far back it is), as Telegram does for replies and pins.
+ */
+async function jumpToReplied(replyId: string) {
   let el = messageEls.get(replyId)
 
-  if (!el) {
-    for (let i = 0; i < maxPages && !el; i++) {
-      const loaded = await loadOlderMessages()
-
-      await nextTick()
-      el = messageEls.get(replyId)
-
-      if (!loaded) break
-    }
+  if (!el && await showAround(replyId)) {
+    await nextTick()
+    el = messageEls.get(replyId)
   }
 
   if (el) {
     scrollToMessageEl(el)
     flashMessage(el)
   } else {
-    showToast(t('chat.scrollUpForOlder'))
+    showToast(t('chat.messageUnavailable'))
+  }
+}
+
+/** Replaces the shown messages with those around `messageId`. False when it is not in the chat. */
+async function showAround(messageId: string): Promise<boolean> {
+  const user = selectedUser.value
+  if (!user || loadingConversation.value) return false
+
+  const sessionId = chatSessionId
+  loadingNewer.value = true
+
+  try {
+    const page = await prepareMessagePage(user.id, { aroundId: messageId }, sessionId)
+    if (!page || page.anchorMissing || !page.messages.some(item => item.id === messageId)) return false
+
+    followBottom = false
+    holdUserScrollUp()
+    hasMore.value = page.hasMore
+    oldestId.value = page.oldestId
+    applyNewerState(page)
+    windowKey.value++
+    messages.value = page.hasNewer ? page.messages : [...page.messages, ...outbox.failedFor(user.id)]
+
+    await nextTick()
+    if (!isActiveChat(sessionId, user.id)) return false
+
+    // Straight there: a smooth scroll across a list that was just replaced means nothing.
+    const el = scrollBox.value
+    const row = messageEls.get(messageId)
+    if (el && row) placeMessage(messageId, Math.max(0, (el.clientHeight - row.offsetHeight) / 2))
+    if (el) trackScrollPosition(el)
+    return true
+  } catch (error) {
+    console.warn('loading the messages around a message failed', error)
+    return false
+  } finally {
+    if (sessionId === chatSessionId) loadingNewer.value = false
+  }
+}
+
+/** Shows the newest messages (instead of an older window), at the bottom. */
+async function showLatest() {
+  const user = selectedUser.value
+  if (!user) return
+
+  const sessionId = chatSessionId
+  loadingNewer.value = true
+
+  try {
+    const page = await prepareMessagePage(user.id, {}, sessionId)
+    if (!page) return
+
+    hasMore.value = page.hasMore
+    oldestId.value = page.oldestId
+    resetNewer()
+    windowKey.value++
+    messages.value = [...page.messages, ...outbox.failedFor(user.id)]
+
+    await nextTick()
+    if (!isActiveChat(sessionId, user.id)) return
+
+    const el = scrollBox.value
+    if (el) {
+      el.scrollTop = el.scrollHeight
+      lastScrollTop = el.scrollTop
+    }
+    followBottom = true
+    farFromBottom.value = false
+    positions.forget(user.id)
+    readNewBelow()
+  } catch (error) {
+    if (isActiveChat(sessionId, user.id)) showToast(t('chat.loadFailed'))
+  } finally {
+    if (sessionId === chatSessionId) loadingNewer.value = false
+  }
+}
+
+/** Messages held at most; past this, the far end of the window is let go (and loads again when needed). */
+const MAX_WINDOW = 500
+const KEEP_WINDOW = 350
+
+/**
+ * Keeps a long session light: after loading older messages the newest are dropped, after loading
+ * newer ones the oldest are, keeping the place on screen. Not while searching, which reads all
+ * that is loaded.
+ */
+async function trimWindow(drop: 'newest' | 'oldest') {
+  const list = messages.value
+  if (list.length <= MAX_WINDOW || search.open.value) return
+
+  if (drop === 'newest') {
+    let end = KEEP_WINDOW
+    while (end > 0 && !list[end - 1].id) end--
+    const last = list[end - 1]
+    if (!last?.id) return
+    windowKey.value++
+    messages.value = list.slice(0, end)
+    hasNewer.value = true
+    newestId.value = last.id
+    followBottom = false
+    return
+  }
+
+  const el = scrollBox.value
+  const anchor = el ? topVisibleMessage(el) : null
+  let start = list.length - KEEP_WINDOW
+  while (start < list.length && !list[start].id) start++
+  const first = list[start]
+  if (!first?.id) return
+
+  windowKey.value++
+  messages.value = list.slice(start)
+  hasMore.value = true
+  oldestId.value = first.id
+
+  await nextTick()
+  if (anchor) placeMessage(anchor.messageId, anchor.offset)
+}
+
+/** The next page below the window, as the user scrolls down to it. */
+async function loadNewerMessages(): Promise<boolean> {
+  const user = selectedUser.value
+  const after = newestId.value
+  if (!user || !hasNewer.value || !after || loadingConversation.value || loadingNewer.value) return false
+
+  const sessionId = chatSessionId
+  loadingNewer.value = true
+
+  try {
+    const page = await prepareMessagePage(user.id, { afterId: after }, sessionId)
+    if (!page) return false
+
+    // The last loaded message was deleted meanwhile: start again from the newest.
+    if (page.anchorMissing) {
+      loadingNewer.value = false
+      await showLatest()
+      return true
+    }
+
+    const known = new Set(messages.value.map(item => item.id).filter(Boolean))
+    const fresh = page.messages.filter(item => !known.has(item.id))
+    applyNewerState(page)
+    messages.value = page.hasNewer
+      ? [...messages.value, ...fresh]
+      : [...messages.value, ...fresh, ...outbox.failedFor(user.id)]
+
+    await nextTick()
+    if (!isActiveChat(sessionId, user.id)) return false
+    await trimWindow('oldest')
+
+    const el = scrollBox.value
+    if (el) trackScrollPosition(el)
+    return true
+  } catch (error) {
+    if (isActiveChat(sessionId, user.id)) console.warn('load newer messages failed', error)
+    return false
+  } finally {
+    if (sessionId === chatSessionId) loadingNewer.value = false
   }
 }
 
@@ -2283,6 +2574,9 @@ type PreparedMessagePage = {
   source: ServerMessage[]
   hasMore: boolean
   oldestId: string | null
+  hasNewer: boolean
+  newestId: string | null
+  anchorMissing: boolean
 }
 
 function serverMessageId(message: ServerMessage) {
@@ -2301,12 +2595,14 @@ function serverMessageIsUnread(message: ServerMessage) {
   return (message.isRead ?? message.IsRead) !== true
 }
 
+type PageAnchor = { beforeId?: string; afterId?: string; aroundId?: string }
+
 async function prepareMessagePage(
   userId: string,
-  beforeId: string | undefined,
+  anchor: PageAnchor,
   sessionId: number
 ): Promise<PreparedMessagePage | null> {
-  const page = await getConversationPaged(userId, beforeId, 50)
+  const page = await getConversationPaged(userId, anchor.beforeId, 50, { afterId: anchor.afterId, aroundId: anchor.aroundId })
 
   if (!isActiveChat(sessionId, userId)) return null
 
@@ -2317,7 +2613,10 @@ async function prepareMessagePage(
       messages: [],
       source: page.items,
       hasMore: page.hasMore,
-      oldestId: page.oldestId
+      oldestId: page.oldestId,
+      hasNewer: page.hasNewer,
+      newestId: page.newestId,
+      anchorMissing: page.anchorMissing
     }
   }
 
@@ -2352,7 +2651,10 @@ async function prepareMessagePage(
     messages: prepared,
     source: page.items,
     hasMore: page.hasMore,
-    oldestId: page.oldestId
+    oldestId: page.oldestId,
+    hasNewer: page.hasNewer,
+    newestId: page.newestId,
+    anchorMissing: page.anchorMissing
   }
 }
 
@@ -2381,7 +2683,7 @@ async function loadOlderMessages(): Promise<boolean> {
     // اگر یک صفحه فقط پیام حذف‌شده داشت،
     // حداکثر پنج صفحه جلوتر بررسی می‌شود.
     for (let attempt = 0; attempt < 5; attempt++) {
-      const page = await prepareMessagePage(user.id, cursor, sessionId)
+      const page = await prepareMessagePage(user.id, { beforeId: cursor }, sessionId)
       if (!page) return false
 
       hasMore.value = page.hasMore
@@ -2396,6 +2698,9 @@ async function loadOlderMessages(): Promise<boolean> {
           element.scrollTop =
             previousTop + element.scrollHeight - previousHeight
         }
+
+        // Below the screen: dropping the newest end does not move what is shown.
+        await trimWindow('newest')
 
         return true
       }
@@ -2446,13 +2751,15 @@ async function selectConversation(conv: UiConversation) {
 
 async function onScrollLoadMore() {
   const el = scrollBox.value
-  if (el) trackScrollPosition(el)
+  if (!el) return
 
-  if (!el || el.scrollTop > 80) {
-    return
-  }
+  trackScrollPosition(el)
+  rememberPositionSoon()
 
-  await loadOlderMessages()
+  // A screen and a half ahead, so the next page is usually there before the user is.
+  const ahead = el.clientHeight * 1.5
+  if (hasNewer.value && el.scrollHeight - el.scrollTop - el.clientHeight < ahead) void loadNewerMessages()
+  if (el.scrollTop < Math.max(80, ahead)) await loadOlderMessages()
 }
 
 
@@ -2563,6 +2870,8 @@ onMounted(async () => {
 })
 
 onBeforeUnmount(() => {
+  rememberPosition()
+  if (rememberTimer !== null) window.clearTimeout(rememberTimer)
   pageAlive = false
   routeSyncReady = false
   routeSyncRequestId++
@@ -2642,6 +2951,14 @@ function wireSignalR() {
       } else if (cipher) {
         void refreshConversationPreview(chatId, cipher, senderId)
       }
+      return
+    }
+
+    // Reading older history: it is counted on the way-down button and loaded when the user gets there.
+    if (hasNewer.value) {
+      if (!systemEvent) newBelow.value++
+      const cipher = encryptedBodyOf(message)
+      if (cipher) void refreshConversationPreview(chatId, cipher, senderId)
       return
     }
 
@@ -2856,7 +3173,7 @@ async function onMessageSentElsewhere(raw: ServerMessage) {
 
   upsertIncomingConversation(chatId, raw, false)
 
-  if (!active) {
+  if (!active || hasNewer.value) {
     const cipher = encryptedBodyOf(raw)
     if (cipher) void refreshConversationPreview(chatId, cipher, myId.value)
     return
@@ -2915,7 +3232,10 @@ async function syncWithServer(withMessages: boolean) {
 
 /** Brings the open chat up to date with what happened while this device was not listening. */
 async function mergeNewestPage(chat: ChatTarget, sessionId: number) {
-  const page = await prepareMessagePage(chat.id, undefined, sessionId)
+  // Reading older history: what is new is counted and loaded once the user comes down to it.
+  if (hasNewer.value) return
+
+  const page = await prepareMessagePage(chat.id, {}, sessionId)
   if (!page) return
 
   const byId = new Map(messages.value.filter(item => item.id).map(item => [item.id!, item]))
@@ -2989,6 +3309,7 @@ function onVisibilityChange() {
   flushPendingReads()
 
   if (document.visibilityState === 'hidden') {
+    rememberPosition()
     hiddenSince = Date.now()
     return
   }
@@ -3323,6 +3644,9 @@ async function onGroupCreated(group: GroupDetails) {
 }
 
 async function handleUserSelect(user: ChatTarget) {
+  // The chat being left keeps its place for next time.
+  rememberPosition()
+
   const sessionId = ++chatSessionId
   resetJump()
 
@@ -3332,34 +3656,52 @@ async function handleUserSelect(user: ChatTarget) {
 
   hasMore.value = true
   oldestId.value = null
+  resetNewer()
   loadingOlder.value = false
   loadingConversation.value = true
 
   const conversation = conversations.value.find(item => item.peerId === user.id)
-
-  if (conversation) {
-    conversation.unreadCount = 0
-  }
-
+  const unread = conversation?.unreadCount ?? 0
+  const saved = positions.get(user.id)
 
   try {
-    const page = await prepareMessagePage(user.id, undefined, sessionId)
+    // Left part way up: only the messages around that place are loaded (not everything after it).
+    const page = await prepareMessagePage(user.id, saved ? { aroundId: saved.messageId } : {}, sessionId)
     if (!page) return
 
     hasMore.value = page.hasMore
     oldestId.value = page.oldestId
-    // Messages that could not be sent are still waiting for a retry.
-    messages.value = [...page.messages, ...outbox.failedFor(user.id)]
+    applyNewerState(page)
+    // Messages that could not be sent are still waiting for a retry (they belong after the newest).
+    messages.value = page.hasNewer ? page.messages : [...page.messages, ...outbox.failedFor(user.id)]
 
     await nextTick()
 
     if (!isActiveChat(sessionId, user.id)) return
 
     const element = scrollBox.value
-    if (element) element.scrollTop = element.scrollHeight
-    followBottom = true
+    let restored = false
+    if (saved && !page.anchorMissing && element) {
+      // The saved message itself may have been deleted since: the one that took its place stands in.
+      const standIn = page.messages[Math.min(page.hasMore ? 25 : 0, page.messages.length - 1)]?.id
+      restored = placeMessage(saved.messageId, saved.offset) || (!!standIn && placeMessage(standIn, saved.offset))
+    }
 
-    markChatSeen(user, page.source)
+    if (element && !restored) element.scrollTop = element.scrollHeight
+    if (element) lastScrollTop = element.scrollTop
+
+    const atNewest = !restored || (!hasNewer.value && !!element && isNearBottom(element, 80))
+    followBottom = atNewest && (!element || isNearBottom(element, FOLLOW_DISTANCE) || !restored)
+    if (element) farFromBottom.value = hasNewer.value || !isNearBottom(element, JUMP_DISTANCE)
+
+    if (atNewest) {
+      if (conversation) conversation.unreadCount = 0
+      markChatSeen(user, page.source)
+    } else {
+      // Unread messages wait below: counted on the way-down button and read when reached.
+      newBelow.value = unread
+    }
+    if (!saved || page.anchorMissing) positions.forget(user.id)
     void clearChatNotifications(chatTag(user.id))
   } catch (error) {
     if (isActiveChat(sessionId, user.id)) {

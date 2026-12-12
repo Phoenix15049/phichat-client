@@ -20,18 +20,17 @@
       <ChevronRight class="w-4 h-4 text-muted rtl:rotate-180" />
     </button>
 
-    <div v-if="index.scanning.value" class="flex items-center gap-2.5 px-4 py-2.5 text-[12.5px] text-muted">
-      <Loader2 class="w-4 h-4 animate-spin" /><span>{{ $t('info.reading') }}</span>
-    </div>
-    <div v-else-if="!rows.length" class="px-4 py-3 text-[13px] text-muted">{{ $t('info.nothingShared') }}</div>
+    <div v-if="!index.scanning.value && !rows.length" class="px-4 pt-3 text-[13px] text-ink">{{ $t('info.nothingShared') }}</div>
+    <IndexStatus :index="index" :class="rows.length || shelf.length ? 'border-t border-line/60' : ''" />
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { ChevronRight, FileText, Film, Image as ImageIcon, Link2, Loader2, Mic, Music } from 'lucide-vue-next'
+import { ChevronRight, FileText, Film, Image as ImageIcon, Link2, Mic, Music } from 'lucide-vue-next'
 import type { ChatIndex, SharedKind } from '../chat/composables/useChatIndex'
 import MediaThumb from './MediaThumb.vue'
+import IndexStatus from './IndexStatus.vue'
 import type { InfoActions } from './types'
 
 const SHELF = 5

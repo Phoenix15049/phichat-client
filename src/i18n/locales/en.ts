@@ -175,7 +175,7 @@ export default {
     loadingPreview: 'Loading…',
     decryptFailed: '[Could not decrypt]',
     loadFailed: 'Could not load the conversation',
-    scrollUpForOlder: 'Scroll up a bit to see older messages',
+    messageUnavailable: 'This message is no longer available',
     usernameNotFound: 'Username not found',
     contactCopied: 'Contact copied',
     copied: 'Copied',
@@ -226,8 +226,6 @@ export default {
     deleteAlbum: 'Delete album',
     forwardAlbum: 'Forward album',
     unknownKeyWarning: 'Sent with an encryption key you have not accepted for this person',
-    forwardTo: 'Forward to…',
-    forwardManyTo: 'Forward {count} messages to',
     deleteTitle: 'Delete messages',
     deleteConfirm: 'Delete {count} message? | Delete {count} messages?',
     deleteForEveryone: 'Delete for everyone'
@@ -253,6 +251,8 @@ export default {
     comingSoon: 'Coming soon'
   },
   settings: {
+    profilePhotoTitle: 'Who can see my profile photo',
+    profilePhotoHint: 'Those who cannot see it see your initials instead. "My contacts" means the people you saved as contacts.',
     quickReactions: 'Quick bar',
     quickReactionsHint: 'Shown above a message when you long-press or right-click it. Tap reactions below to add them to or remove them from the bar (up to {max}).',
     quickReactionsMax: 'The quick bar holds at most {max} reactions. Remove one first.',
@@ -351,6 +351,9 @@ export default {
     languageHint: 'Interface language'
   },
   contacts: {
+    added: 'Added',
+    addedTo: '{name} was added to your contacts',
+    removedFrom: '{name} was removed from your contacts',
     title: 'Contacts',
     search: 'Search contacts…',
     sort: 'Sort',
@@ -424,6 +427,17 @@ export default {
     passphraseChanged: 'Recovery passphrase changed.'
   },
   info: {
+    status: {
+      scanning: 'Reading the chat… {n} messages checked',
+      complete: 'Everything shared here since {date} is listed.',
+      completeNoDate: 'Everything shared here is listed.',
+      partial: 'Listed from the latest {n} messages (back to {date}). Older ones are not read yet.',
+      failed: 'Reading the chat stopped part way; older items may be missing.',
+      more: 'Look further back',
+      retry: 'Try again',
+      unreadable: '{n} message could not be read on this device (sealed for an earlier key), so what it shared is not listed. | {n} messages could not be read on this device (sealed for an earlier key), so what they shared is not listed.'
+    },
+    openPhoto: 'Open photo',
     search: 'Search',
     share: 'Share',
     mobile: 'Mobile',
@@ -444,7 +458,6 @@ export default {
       voice: 'Voice',
       links: 'Links'
     },
-    reading: 'Reading the chat…',
     nothingShared: 'Nothing has been shared here yet.',
     emptyTab: 'Nothing here yet.',
     commonGroups: '{n} group in common | {n} groups in common',
@@ -581,7 +594,53 @@ export default {
   time: {
     justNow: 'just now'
   },
+  crop: {
+    title: 'Crop photo',
+    hint: 'Drag to move, scroll or pinch to zoom',
+    zoom: 'Zoom',
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    rotate: 'Rotate',
+    reset: 'Reset',
+    done: 'Done',
+    unreadable: 'This image could not be opened.'
+  },
+  account: {
+    photoOptions: 'Photo options',
+    uploadPhoto: 'Upload a photo',
+    changePhoto: 'Change photo',
+    viewPhoto: 'View photo',
+    removePhoto: 'Remove photo',
+    removePhotoConfirm: 'Remove your profile photo? People will see your initials instead.',
+    photoSaved: 'Profile photo updated',
+    photoRemoved: 'Profile photo removed',
+    photoFailed: 'The photo could not be saved.',
+    nameHint: 'Shown instead of your username in chats.',
+    bioHint: 'Anyone who can open your profile can read it.',
+    unsaved: 'You have unsaved changes',
+    discard: 'Discard',
+    saved: 'Changes saved',
+    leaveTitle: 'Unsaved changes',
+    leaveMessage: 'Your name and bio changes have not been saved. Save them before leaving?'
+  },
+  forward: {
+    title: 'Forward',
+    messages: '{n} message | {n} messages',
+    andMore: 'and {n} more',
+    search: 'Search chats',
+    savedHint: 'Keep it for yourself',
+    noChats: 'No chats found.',
+    showSender: 'Show sender name',
+    showCaptions: 'Keep captions',
+    comment: 'Add a comment…',
+    send: 'Send',
+    to: 'To:',
+    attachment: 'Attachment',
+    sentTo: 'Forwarded to {name}',
+    sentToMany: 'Forwarded to {n} chats'
+  },
   viewer: {
+    save: 'Save photo',
     copy: 'Copy image',
     copied: 'Image copied',
     copyFailed: 'Could not copy the image',

@@ -647,7 +647,9 @@ export async function sendMessage(
   fileUrl?: string | null,
   clientId?: string | null,
   replyToMessageId?: string | null,
-  forwardedFromMessageId?: string | null
+  forwardedFromMessageId?: string | null,
+  /** Forwarded without "Forwarded from" (the attachment is still copied from the original). */
+  forwardAsCopy = false
 ) {
   const current =
     await getConnectedHub()
@@ -674,7 +676,9 @@ export async function sendMessage(
 
       forwardedFromMessageId:
         forwardedFromMessageId ??
-        null
+        null,
+
+      forwardAsCopy
     }
   )
 }

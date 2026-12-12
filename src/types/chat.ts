@@ -163,6 +163,12 @@ export type ServerMessage = {
 
 export type ConversationPage = {
   items: ServerMessage[]
+  /** Older messages exist before the first item. */
   hasMore: boolean
   oldestId: string | null
+  /** Newer messages exist after the last item (a page loaded after or around a message). */
+  hasNewer: boolean
+  newestId: string | null
+  /** The message asked about is not in the chat (any more): this is the newest page instead. */
+  anchorMissing: boolean
 }

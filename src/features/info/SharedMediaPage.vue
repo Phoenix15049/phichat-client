@@ -75,10 +75,23 @@
 
       <div ref="sentinel" class="h-1"></div>
 
-      <div v-if="index.scanning.value" class="flex items-center justify-center gap-2 py-4 text-[12.5px] text-muted">
-        <Loader2 class="w-4 h-4 animate-spin" /><span>{{ $t('info.reading') }}</span>
+      <!-- While the chat is still being read: placeholders where more may come. -->
+      <div v-if="index.scanning.value && (kind === 'photos' || kind === 'videos')" class="grid grid-cols-3 gap-0.5 mt-0.5" aria-hidden="true">
+        <span v-for="n in 6" :key="n" class="skeleton aspect-square" :style="{ animationDelay: n * 80 + 'ms' }"></span>
       </div>
-      <div v-else-if="!allEntries.length" class="py-14 text-center text-sm text-muted">{{ $t('info.emptyTab') }}</div>
+      <div v-else-if="index.scanning.value" class="px-3 py-2 space-y-2" aria-hidden="true">
+        <span v-for="n in 3" :key="n" class="flex items-center gap-3">
+          <span class="skeleton w-11 h-11 rounded-[35%]" :style="{ animationDelay: n * 80 + 'ms' }"></span>
+          <span class="flex-1 space-y-1.5">
+            <span class="skeleton block h-3 w-2/3 rounded" :style="{ animationDelay: n * 80 + 'ms' }"></span>
+            <span class="skeleton block h-2.5 w-1/3 rounded" :style="{ animationDelay: n * 80 + 'ms' }"></span>
+          </span>
+        </span>
+      </div>
+      <div v-else-if="!allEntries.length" class="pt-14 pb-4 text-center text-sm text-muted">{{ $t('info.emptyTab') }}</div>
+
+      <!-- The end of the list says whether it is the start of the chat. -->
+      <IndexStatus v-if="shownAll" :index="index" class="mt-1" />
     </div>
   </div>
 </template>
@@ -94,6 +107,7 @@ import type { UiMessage } from '../../types/chat'
 import { colorFromString } from '../../utils/avatar'
 import { toDateSafe } from '../../utils/time'
 import MediaThumb from './MediaThumb.vue'
+import IndexStatus from './IndexStatus.vue'
 import type { InfoActions } from './types'
 
 /** Rows added to the page at a time; a chat can hold thousands. */
@@ -116,6 +130,8 @@ const allEntries = computed<Entry[]>(() => {
 })
 
 const limit = ref(STEP)
+/** Every loaded entry is on the page (the status goes at its end). */
+const shownAll = computed(() => limit.value >= allEntries.value.length)
 
 const monthFormat = computed(() => new Intl.DateTimeFormat(locale.value === 'en' ? 'en' : 'fa', { month: 'long', year: 'numeric' }))
 
@@ -179,6 +195,17 @@ function detailOf(message: UiMessage) {
 
 <style scoped>
 @reference "../../assets/tailwind.css";
+
+.skeleton {
+  @apply bg-ink/8;
+  animation: skeleton-pulse 1.3s ease-in-out infinite;
+}
+@keyframes skeleton-pulse {
+  50% { opacity: .45; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; }
+}
 
 .tabs {
   @apply shrink-0 flex gap-1 overflow-x-auto px-3 py-2 border-b border-line;
